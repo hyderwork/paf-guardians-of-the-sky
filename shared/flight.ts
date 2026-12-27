@@ -5,7 +5,7 @@ import type { Terrain } from './terrain.js';
 export const DT = 1 / 60;
 const G = 9.81;
 
-export const enum F { AB = 1, BRAKE = 2, FIRE = 4, MISSILE = 8, FLARE = 16, GEAR = 32, FLAPS = 64, EJECT = 128, NEXT = 256, ROLL_L = 512, ROLL_R = 1024, FLIP = 2048 }
+export const enum F { AB = 1, BRAKE = 2, FIRE = 4, MISSILE = 8, FLARE = 16, GEAR = 32, FLAPS = 64, EJECT = 128, NEXT = 256, ROLL_L = 512, ROLL_R = 1024, FLIP = 2048, RELOAD = 4096 }
 export type Mode = 0 | 1 | 2 | 3 | 4 | 5; // beginner, arcade, realistic, expert (stick physics); 4 standard, 5 advanced (direct arcade)
 export interface Input { seq: number; p: number; r: number; y: number; t: number; f: number; m: Mode } // sticks -100..100, throttle 0..100
 

@@ -31,12 +31,12 @@ export interface PlayerInfo { id: number; name: string; ready: boolean; host: bo
 export type Phase = 'lobby' | 'count' | 'live' | 'end';
 export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number }
 
-/** plane slot in a snapshot: [playerId, ackSeq, ammo, missiles, flares, lockTarget, lock 0..1, threat bits, respawn s, oob s, ...packPlane] */
-export const HEAD = 10;
+/** plane slot in a snapshot: [playerId, ackSeq, ammo, missiles, flares, lockTarget, lock 0..1, threat bits, respawn s, oob s, next missile 0..1, next flare 0..1, full reload 0..1 (0 = not reloading), ...packPlane] */
+export const HEAD = 13;
 export interface Snap {
   t: 's'; k: number /* tick */; l: number /* seconds left */; p: number[][];
   m: number[][]; // missiles: id, owner, target, x y z, vx vy vz
-  f: number[][]; // flares: id, x y z
+  f: number[][]; // flares: id, x y z, owner
 }
 export type GameEvent =
   | { e: 'fire'; id: number; p: number[]; d: number[]; n: number }
@@ -44,6 +44,7 @@ export type GameEvent =
   | { e: 'launch'; by: number; to: number; m: number }
   | { e: 'boom'; m: number; p: number[]; hit: number }
   | { e: 'flare'; id: number }
+  | { e: 'decoy'; id: number; by: number }
   | { e: 'down'; id: number; by: number; how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone'; p: number[] }
   | { e: 'spawn'; id: number }
   | { e: 'touch'; id: number; vs: number }

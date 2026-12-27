@@ -8,6 +8,7 @@ import { PipeQ, Pipeline } from './pipeline';
 import { Scatter, buildBase } from './world';
 import { Particles, Tracers } from './fx';
 import { buildJet } from './jet';
+import { Glows } from './fx';
 
 export interface Quality { scale: number; dpr: number; msaa: number; fxaa: boolean; clouds: number; cloudScale: number; grid: number; range: number; oct: number; shadow: number; bloom: boolean; far: number; trees: number; treeR: number; tex: number; particles: number; blur?: boolean }
 export const PRESETS: Record<string, Quality> = {
@@ -21,14 +22,14 @@ const WX = { clear: { cov: 0.3, lo: 4900, hi: 6300, haze: 0.55, gloom: 0, dens: 
 
 /** Owns the renderer and everything in the world that is not a specific aircraft. */
 export class Stage {
-  r: THREE.WebGLRenderer; scene = new THREE.Scene(); fx = new THREE.Scene(); near = new THREE.Scene(); private nearL = new THREE.DirectionalLight(); cam = new THREE.PerspectiveCamera(60, 1, 1.2, 90000); blit: Blit; sky: Sky; terrain!: TerrainView; pipe!: Pipeline; base = buildBase(); scatter: Scatter | null = null; parts = new Particles(); tracers = new Tracers(); q: Quality = PRESETS.high; tex!: Tex; storm = 0; flash = 0; boomF = 0; t = 0; inside: { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null = null; private insLight = new THREE.DirectionalLight(); gpu = '';
+  r: THREE.WebGLRenderer; scene = new THREE.Scene(); fx = new THREE.Scene(); near = new THREE.Scene(); private nearL = new THREE.DirectionalLight(); cam = new THREE.PerspectiveCamera(60, 1, 1.2, 90000); blit: Blit; sky: Sky; terrain!: TerrainView; pipe!: Pipeline; base = buildBase(); scatter: Scatter | null = null; parts = new Particles(); tracers = new Tracers(); glows = new Glows(); /** light thrown on your own jet by flares, the gun and nearby blasts */ flash1 = new THREE.PointLight(0xffc890, 0, 60, 1.6); q: Quality = PRESETS.high; tex!: Tex; storm = 0; flash = 0; boomF = 0; t = 0; inside: { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null = null; private insLight = new THREE.DirectionalLight(); gpu = '';
   constructor(canvas: HTMLCanvasElement, public T: Terrain) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false }); this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.info.autoReset = false;
     const e = this.r.getContext().getExtension('WEBGL_debug_renderer_info'); if (e) this.gpu = String(this.r.getContext().getParameter(e.UNMASKED_RENDERER_WEBGL)); this.blit = new Blit(this.r); this.sky = new Sky(this.r, this.blit);
   }
   async build(q: Quality, step: (k: number, s: string) => Promise<void>) {
     this.q = q; await step(0.1, 'Growing clouds'); this.tex = makeTextures(this.r, this.blit, q.tex > 1024); this.pipe = new Pipeline(this.r, this.blit, this.tex);
-    await step(0.35, 'Raising the mountains'); this.terrain = new TerrainView(this.r, this.blit, this.T, this.tex, q); this.scene.add(this.sky.mesh, this.terrain.mesh, this.base.group, this.sky.light, this.sky.light.target); this.fx.add(this.parts.mesh, this.tracers.mesh, this.base.group.getObjectByName('lights')!); this.near.add(this.nearL, this.nearL.target); { const n = this.nearL, a = n.shadow.camera; n.castShadow = this.q.shadow > 0; a.left = a.bottom = -10; a.right = a.top = 10; a.near = 1; a.far = 80; n.shadow.bias = -0.0006; n.shadow.normalBias = 0.03; } const L = this.fx.children[2]; L.position.copy(this.base.group.position);
+    await step(0.35, 'Raising the mountains'); this.terrain = new TerrainView(this.r, this.blit, this.T, this.tex, q); this.scene.add(this.sky.mesh, this.terrain.mesh, this.base.group, this.sky.light, this.sky.light.target); this.fx.add(this.parts.mesh, this.tracers.mesh, this.base.group.getObjectByName('lights')!); this.fx.add(this.glows.mesh); this.near.add(this.nearL, this.nearL.target, this.flash1); { const n = this.nearL, a = n.shadow.camera; n.castShadow = this.q.shadow > 0; a.left = a.bottom = -10; a.right = a.top = 10; a.near = 1; a.far = 80; n.shadow.bias = -0.0006; n.shadow.normalBias = 0.03; } const L = this.fx.children[2]; L.position.copy(this.base.group.position);
     await step(0.6, 'Rolling out the Thunder'); this.silhouette(); this.quality(q); await step(0.8, 'Lighting the sky');
   }
   private silhouette() {

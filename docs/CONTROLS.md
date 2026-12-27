@@ -12,14 +12,21 @@ Push left and it turns left, push up and it climbs, with no wait for bank or lif
 | Speed | Hold Left Shift for afterburner, Left Ctrl or Z to brake | RT, LT | Slider: top is afterburner, bottom is brake |
 | Gun, pulls the nose onto a near enemy | Left mouse or Space | A | GUN |
 | Missile (enemy inside the big ring until it turns red) | Right mouse or X | X | MISSILE |
-| Flares | F | Y | FLARE |
+| Flares, three pairs per press | F | Y | FLARE |
+| Reload missiles and flares | L | D-pad left | RELOAD |
 | Barrel roll, can shake a close missile | Q, E, or double-tap A or D | LB, RB | ROLL, or flick the right side sideways |
 | Turn around | Y | B | FLIP, or flick the right side up |
 | Full screen | O | | Corner button |
 
 The yellow mark on the slider and speed scale is the speed where the jet turns tightest. The gun has no ammunition count: it heats up and cools again when you stop firing.
 
-Tilt: turn the phone like a steering wheel, and tip its top edge toward you to climb. The grip at the start of the flight is straight ahead. CENTER sets it again. Touching the left side switches to the stick while you hold it. iPhones ask for permission the first time.
+## Reloading
+
+You carry 4 missiles and 6 flare loads. A missile comes back every 10 seconds and a flare load every 8, shown by the ring around the button. RELOAD refills everything at once in 3 to 8 seconds, depending on how much is missing. Missiles are offline until it finishes; the gun and flares still work. Pressing MISSILE with none left starts a reload.
+
+## Tilt
+
+Turn the phone like a steering wheel, and tip its top edge toward you to climb. The grip at the start of the flight is straight ahead. CENTER sets it again. Touching the left side switches to the stick while you hold it. iPhones ask for permission the first time.
 
 ## Advanced: roll, then pull
 

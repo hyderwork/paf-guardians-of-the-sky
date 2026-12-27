@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTerrain } from '../server/terrain-node.js';
 import { F, Input, clonePlane, newPlane, packPlane, step, unpackPlane } from '../shared/flight.js';
-import { len, qheading, rot, sub } from '../shared/math.js';
-import { Room } from '../shared/room.js';
+import { add, len, qheading, rot, sub } from '../shared/math.js';
+import { RULES, Room } from '../shared/room.js';
 import { RoomHost } from '../shared/host.js';
 import { steer } from '../shared/steer.js';
 import { Gyro } from '../src/game/gyro.js';
@@ -26,6 +26,9 @@ test('cannon damage, kill credit and match end are decided by the room', () => {
 test('missile needs a lock and can hit', () => {
   const { r, a, b } = duel(); a.plane!.p = [0, 6000, 0]; a.plane!.q = qheading(0); a.plane!.v = [0, 0, -220]; b.plane!.p = [0, 6000, -1500]; b.plane!.q = qheading(0); b.plane!.v = [0, 0, -210]; let seq = 1; const tick = (f = 0) => { r.input(a.id, [I({ seq: seq++, f }), I({ seq: seq++ })], r.k); r.input(b.id, [I({ seq }), I({ seq: seq + 1 })], r.k); r.tick(); }; tick(F.MISSILE); assert.equal(r.missiles.length, 0, 'no launch without lock'); for (let i = 0; i < 60; i++) tick(); assert.equal(a.lock, 1); tick(F.MISSILE); assert.equal(r.missiles.length, 1); assert.equal(a.mis, 3); for (let i = 0; i < 320 && r.missiles.length; i++) tick(); assert.ok(b.plane!.hp < 60 || b.d > 0);
 });
+test('missiles come back one by one, a full reload brings all of them', () => { const { r, a, b } = duel(); let seq = 1; const tick = (f = 0) => { for (const p of [a, b]) { p.plane!.p = [p === a ? 0 : 9000, 6000, 0]; p.plane!.v = [0, 0, -180]; p.plane!.q = qheading(0); } r.input(a.id, [I({ seq: seq++, f }), I({ seq: seq++ })], r.k); r.input(b.id, [I({ seq }), I({ seq: seq + 1 })], r.k); r.tick(); };
+  a.mis = 1; for (let i = 0; i < 30 * 10.2; i++) tick(); assert.equal(a.mis, 2); tick(); tick(F.RELOAD); assert.ok(a.rl > 4 && a.rl < 6, String(a.rl)); for (let i = 0; i < 60; i++) tick(); assert.equal(a.mis, 2, 'nothing until it is done'); assert.equal(a.lock, 0); for (let i = 0; i < 90; i++) tick(); assert.equal(a.mis, RULES.missiles); assert.equal(a.rl, 0); });
+test('flares: three pairs per press, limited loads, they come back and fool missiles', () => { let fooled = 0; for (let k = 0; k < 60; k++) { const { r, a, b } = duel(); let seq = 1; const tick = (f = 0) => { r.input(a.id, [I({ seq: seq++, f }), I({ seq: seq++ })], r.k); r.input(b.id, [I({ seq }), I({ seq: seq + 1 })], r.k); r.tick(); }; r.missiles.push({ id: 999, by: b.id, to: a.id, p: add(a.plane!.p, [0, 0, 1200]), v: [0, 0, -500], t: 1, lost: false, flare: 0 }); tick(F.FLARE); for (let i = 0; i < 12; i++) tick(); if (!k) { assert.equal(r.flares.length, 6); assert.equal(a.flares, RULES.flares - 1); } fooled += r.missiles[0]?.lost ? 1 : 0; } assert.ok(fooled > 30 && fooled < 58, `fooled ${fooled} of 60`); });
 test('a flooding client cannot move faster than time allows', () => { const { r, a } = duel(); let seq = 1; const p0 = [...a.plane!.p] as [number, number, number]; for (let i = 0; i < 30; i++) { r.input(a.id, Array.from({ length: 12 }, () => I({ seq: seq++, t: 100, f: F.AB })), r.k); r.tick(); } assert.ok(len(sub(a.plane!.p, p0)) < 420, 'about one second of flight, not six'); });
 test('room host: roles, bad input, rejoin with token', () => {
   const h = new RoomHost('ABCDEF', T, { mode: 'duel' }), mk = () => { const box: any[] = []; return { box, send: (o: any) => box.push(JSON.parse(JSON.stringify(o))), close: () => {} }; }; const a = mk(), b = mk(), c = mk(); h.join(a, '<img src=x>'); h.join(b, 'B'); assert.equal(h.join(c, 'C'), 'FULL'); assert.equal(h.room.players[0].name.includes('<'), false);

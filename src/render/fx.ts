@@ -77,3 +77,17 @@ export function burner(): { mesh: THREE.Group; set(ab: number, eng: number, t: n
 export function vapour(): { mesh: THREE.Mesh; set(k: number, t: number): void } {
   const g = new THREE.PlaneGeometry(9.4, 6.2, 1, 1); g.rotateX(-Math.PI / 2); g.translate(0, 0.62, 1.9); const u = { ...A, uK: { value: 0 }, uTT: { value: 0 } }; const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, vertexShader: 'varying vec2 vU; varying vec3 vWR; void main(){ vU=uv; vWR=(modelMatrix*vec4(position,1.)).xyz-cameraPosition; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `${SKY_GLSL} varying vec2 vU; varying vec3 vWR; uniform float uK,uTT; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } void main(){ vec2 p=vec2(abs(vU.x-.5)*2.,vU.y); float le=.96-p.x*.55; float a=smoothstep(le,le-.12,p.y)*smoothstep(.0,.45,p.y)*smoothstep(1.,.75,p.x)*smoothstep(.02,.2,p.x); a*=.35+.9*n(vec2(vU.x*13.,vU.y*4.+uTT*22.))*n(vec2(vU.x*29.,vU.y*7.+uTT*31.)); gl_FragColor=vec4(atmo((uAmbUp*.6+uSunCol*.4)/PI,vWR),clamp(a*uK*1.5,0.,.85)); }` })); m.renderOrder = 4; return { mesh: m, set(k, t) { u.uK.value = k; u.uTT.value = t % 100; m.visible = k > 0.01; } };
 }
+
+/** White-hot points of light: burning flares and rocket motors. Never smaller than a few pixels, so they read from kilometres away. */
+export class Glows {
+  mesh: THREE.Mesh; n = 0; private g: THREE.InstancedBufferGeometry; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; readonly CAP = 96;
+  constructor() {
+    const g = (this.g = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.a = new THREE.InstancedBufferAttribute(new Float32Array(this.CAP * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(this.CAP * 4), 4); this.a.setUsage(THREE.DynamicDrawUsage); this.b.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', this.a); g.setAttribute('iB', this.b); g.instanceCount = 0;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute vec4 iA,iB; varying vec2 vQ; varying vec4 vB; varying float vD; void main(){ vec4 v=viewMatrix*vec4(iA.xyz,1.); float s=max(iA.w,-v.z*.02); vD=length(v.xyz); v.xy+=position.xy*s; v.z+=1.; gl_Position=projectionMatrix*v; vQ=position.xy; vB=iB; }',
+      fragmentShader: 'varying vec2 vQ; varying vec4 vB; varying float vD; void main(){ float r=length(vQ); if(r>1.) discard; float e=1.-r; vec2 q=abs(vQ); float star=exp(-q.x*3.2)*exp(-q.y*60.)+exp(-q.y*3.2)*exp(-q.x*60.); float core=smoothstep(.13,.05,r); vec3 c=vB.rgb*(pow(e,5.)*.55+pow(e,2.2)*.035+star*e*.5)+vec3(1.,.97,.9)*core*5.5; gl_FragColor=vec4(c*vB.a*exp(-vD/26000.),1.); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7;
+  }
+  begin() { this.n = 0; }
+  put(p: THREE.Vector3, size: number, k: number, r = 7, g = 4.6, b = 2.4) { if (this.n >= this.CAP) return; this.a.setXYZW(this.n, p.x, p.y, p.z, size); this.b.setXYZW(this.n, r, g, b, k); this.n++; }
+  end() { this.g.instanceCount = this.n; this.a.needsUpdate = this.b.needsUpdate = true; }
+}

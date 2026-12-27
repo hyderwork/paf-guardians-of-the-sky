@@ -10,7 +10,7 @@ server/   game-server.ts  WebSocket rooms;  standalone.ts  long-lived process
 api/      ws.ts       the same server as a Vercel Function
 src/      render/     terrain, atmosphere, clouds, aircraft, cockpit, effects, post-processing
           game/       input, prediction, interpolation, transports (local, server, peer)
-          ui/ audio/  HUD, menus, touch controls, synthesised sound
+          ui/ audio/  HUD, menus, touch controls, sound (recorded weapons, synthesised engine and warnings)
 scripts/  bake-terrain.mjs   builds the mountains at install time
 ```
 

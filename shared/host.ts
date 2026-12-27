@@ -28,7 +28,7 @@ export class RoomHost {
     if (now - s.msgT > 1000) { s.msgT = now; s.msgs = 0; } if (++s.msgs > 90) { if (s.msgs > 400) { conn.close(); this.drop(conn); } return; }
     if (m.t !== 'i' && m.t !== 'p') this.lastActive = now;
     switch (m.t) {
-      case 'i': { if (!Array.isArray(m.a) || m.a.length > 12) return; const n = (x: any, a: number, b: number) => (typeof x === 'number' && isFinite(x) ? Math.min(b, Math.max(a, Math.round(x))) : 0), s0 = n(m.s, 0, 2 ** 31), l: Input[] = m.a.map((q: any, i: number) => ({ seq: s0 + i, p: n(q?.[0], -100, 100), r: n(q?.[1], -100, 100), y: n(q?.[2], -100, 100), t: n(q?.[3], 0, 100), f: n(q?.[4], 0, 4095), m: n(q?.[5], 0, 5) as Mode })); R.input(p.id, l, n(m.v, 0, 2 ** 31)); break; }
+      case 'i': { if (!Array.isArray(m.a) || m.a.length > 12) return; const n = (x: any, a: number, b: number) => (typeof x === 'number' && isFinite(x) ? Math.min(b, Math.max(a, Math.round(x))) : 0), s0 = n(m.s, 0, 2 ** 31), l: Input[] = m.a.map((q: any, i: number) => ({ seq: s0 + i, p: n(q?.[0], -100, 100), r: n(q?.[1], -100, 100), y: n(q?.[2], -100, 100), t: n(q?.[3], 0, 100), f: n(q?.[4], 0, 8191), m: n(q?.[5], 0, 5) as Mode })); R.input(p.id, l, n(m.v, 0, 2 ** 31)); break; }
       case 'p': p.ping = Math.max(0, Math.min(999, Math.round(+m.l || 0))); conn.send({ t: 'q', c: m.c }); break;
       case 'ready': if (R.phase === 'lobby' || R.phase === 'end') { p.ready = !!m.r; R.dirty = true; this.maybeStart(); } break;
       case 'skin': { const k = Math.round(+m.s); if (k >= 0 && k < 4) { p.skin = k; R.dirty = true; } break; }
