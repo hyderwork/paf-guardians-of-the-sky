@@ -1,0 +1,22 @@
+# Testing report, Phase 1 (27 December 2026)
+
+## Passed
+
+| Check | How |
+|---|---|
+| 11 automated tests: level flight, take-off, stall, terrain crash, replay match, cannon and missile kills, speed-hack limit, room roles, malformed input, reconnect by token | `npm test`, also on GitHub Actions |
+| 1v1 through the WebSocket server: create, open link, join, settings sync, ready, fight, eject, respawn, chat | Two separate headless Chrome processes, one machine |
+| 1v1 through WebRTC, same steps | Two separate headless Chrome processes, one machine, local broker |
+| Reconnect after the socket is cut | Same setup, server mode |
+| Prediction error at 60 updates per second | Near zero metres after 5 s, local network |
+| Menus, solo, free flight, night, storm, results, phone layout | Screenshots in headless Chrome, phone emulated at 844 × 390 |
+| Live site loads over HTTPS and opens a room on the public broker | Cloud browser |
+
+## Not tested
+
+- Frame rate on any real graphics card. The test machine has none, so there are **no FPS figures**.
+- Real phones, iOS, Safari, Firefox, Edge, macOS, Windows.
+- Two people on two different internet connections, mobile-data networks, cross-country latency.
+- The Vercel function (not deployed yet), and how long direct rooms stay stable.
+- Load, memory use over long sessions, gamepads.
+- How it sounds. The audio code runs without errors, but nobody has listened to it.

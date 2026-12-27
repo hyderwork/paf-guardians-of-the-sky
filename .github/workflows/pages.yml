@@ -14,6 +14,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env: { VITE_WS_URL: "${{ vars.VITE_WS_URL }}", VITE_PEER_HOST: "${{ vars.VITE_PEER_HOST }}" }
       - name: Publish to the gh-pages branch
         run: |
           cd dist && touch .nojekyll
