@@ -1,8 +1,10 @@
+import type { MapId } from './maps.js';
+
 /** Heightmap decoder + sampler. The world is a torus: coordinates wrap every `size` metres. */
 export class Terrain {
-  constructor(public n: number, public size: number, public water: number, public h: Float32Array, public flow: Uint8Array) {}
+  constructor(public n: number, public size: number, public water: number, public h: Float32Array, public flow: Uint8Array, public map: MapId = 'valley') {}
 
-  static decode(raw: Uint8Array): Terrain {
+  static decode(raw: Uint8Array, map: MapId = 'valley'): Terrain {
     const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
     if (dv.getUint32(0, true) !== 0x50414631) throw new Error('bad terrain file');
     const n = dv.getUint32(4, true), size = dv.getFloat32(8, true), water = dv.getFloat32(12, true), nn = n * n;
@@ -13,7 +15,7 @@ export class Terrain {
       q[k] = e + (i ? q[k - 1] : 0) + (j ? q[k - n] : 0) - (i && j ? q[k - n - 1] : 0);
       h[k] = 1400 + q[k] / 8;
     }
-    return new Terrain(n, size, water, h, flow);
+    return new Terrain(n, size, water, h, flow, map);
   }
 
   /** ground height ignoring water */

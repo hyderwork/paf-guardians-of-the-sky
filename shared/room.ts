@@ -4,10 +4,11 @@ import { DT, F, Impact, Input, Plane, clonePlane, newPlane, packPlane, step } fr
 import { Q4, V3, add, clamp, cross, dot, len, mad, mul, norm, qheading, rot, sub } from './math.js';
 import { GameEvent, Phase, PlayerInfo, RoomInfo, Settings, Snap, TICK, cleanSettings } from './protocol.js';
 import { BASE, Terrain } from './terrain.js';
+import { JETS, jetOf } from './jets.js';
 
 /** seconds a full reload keeps the missiles offline */
-export const reloadTime = (mis: number, flares: number) => 2 + 1.25 * (RULES.missiles - mis) + (flares < RULES.flares ? 1 : 0);
-export const RULES = { ammo: 200, missiles: 4, flares: 6, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 3 };
+export const reloadTime = (mis: number, flares: number, jet = 0) => { const J = jetOf(jet); return (2 + 1.25 * Math.min(4, J.missiles - mis) + (flares < J.flares ? 1 : 0)) * J.reload; };
+export const RULES = { ammo: 200, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 3 };
 /** Ejection velocity of flare pair n (0..2) in the aircraft frame. The browser uses the same numbers to show its own flares at once. */
 export const flareKick = (n: number, side: number): V3 => [side * [30, 40, 27][n], [-20, 1, 19][n], -28];
 export function flareStep(f: { p: V3; v: V3; t: number }, dt: number) { const v = len(f.v); f.v = mad(mul(f.v, Math.max(0, 1 - (0.08 + v * 0.0009) * dt)), [0, -9.81, 0], dt); f.p = mad(f.p, f.v, dt); }
@@ -29,14 +30,14 @@ export class Room {
   missiles: Missile[] = []; bullets: Bullet[] = []; flares: Flare[] = []; private nid = 1; private pid = 1; max: number;
   constructor(public code: string, public terrain: Terrain, s: Partial<Settings> = {}) { this.settings = cleanSettings(s); this.max = this.settings.mode === 'duel' ? 2 : this.settings.mode === 'free' ? 8 : 2; }
 
-  info(): RoomInfo { return { code: this.code, phase: this.phase, settings: this.settings, max: this.max, players: this.players.map(({ id, name, ready, host, bot, on, skin, k, d, dmg, ping }) => ({ id, name, ready, host, bot, on, skin, k, d, dmg, ping })) }; }
+  info(): RoomInfo { return { code: this.code, phase: this.phase, settings: this.settings, max: this.max, players: this.players.map(({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, ping }) => ({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, ping })) }; }
   get(id: number) { return this.players.find((p) => p.id === id); }
 
   addPlayer(name: string, bot = false): Player | null {
     if (this.players.length >= this.max) return null;
     const used = this.players.map((p) => p.skin); let skin = 0; while (used.includes(skin)) skin++;
     const p: Player = {
-      id: this.pid++, name, ready: bot, host: !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, k: 0, d: 0, dmg: 0, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
+      id: this.pid++, name, ready: bot, host: !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, jet: bot ? (this.settings.foe >= 0 ? this.settings.foe : Math.floor(Math.random() * JETS.length)) : 0, k: 0, d: 0, dmg: 0, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
       ammo: 0, mis: 0, flares: 0, misT: 0, flrT: 0, rl: 0, rlMax: 0, salvo: 0, salvoT: 0, flareCd: 0, gunT: 0, lock: 0, lockTo: 0, respawn: 0, oob: 0, prevF: 0, hist: [], starve: 0, hurtBy: 0, hurtAt: -1e9, bot_: bot ? new Bot(this.settings.bot) : null, gone: 0, leftGround: false,
     };
     if (bot) p.host = false;
@@ -51,8 +52,9 @@ export class Room {
   }
   setPhase(ph: Phase, win?: number) { this.phase = ph; this.dirty = true; this.events.push({ e: 'phase', phase: ph, win }); }
   start() {
+    if (this.terrain.map !== this.settings.map) return; // still loading the ground
     if (this.phase !== 'lobby' && this.phase !== 'end') return;
-    for (const p of this.players) { p.k = p.d = p.dmg = 0; p.ready = p.bot; this.spawn(p, true); }
+    for (const p of this.players) { p.k = p.d = p.dmg = 0; if (p.bot && this.settings.foe < 0) p.jet = Math.floor(Math.random() * JETS.length); p.ready = p.bot; this.spawn(p, true); }
     this.missiles = []; this.bullets = []; this.flares = [];
     this.left = this.settings.mode === 'free' ? 0 : 4; this.setPhase(this.settings.mode === 'free' ? 'live' : 'count');
   }
@@ -72,7 +74,7 @@ export class Room {
       const c: V3 = [500, 0, 0], a = norm([c[0] - foe.plane!.p[0] + 1, 0, c[2] - foe.plane!.p[2] + 1]); const x = clamp(foe.plane!.p[0] + a[0] * 2700, -9000, 9000), z = clamp(foe.plane!.p[2] + a[2] * 2700, -9000, 9000);
       let hi = 0; for (let k = 0; k < 7; k++) hi = Math.max(hi, this.terrain.height(x - a[0] * k * 500, z - a[2] * k * 500)); pos = [x, Math.max(3000, hi + 700), z]; q = qheading((Math.atan2(-a[0], a[2]) * 180) / Math.PI);
     }
-    p.plane = newPlane(pos, q, sp, sp === 0); p.ammo = RULES.ammo; p.mis = RULES.missiles; p.flares = RULES.flares; p.misT = p.flrT = p.rl = p.salvo = p.flareCd = 0; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.hist = []; p.hurtBy = 0; p.queue = []; p.leftGround = false;
+    const J = jetOf(p.jet); p.plane = newPlane(pos, q, sp, sp === 0, p.jet); p.ammo = RULES.ammo; p.mis = J.missiles; p.flares = J.flares; p.misT = p.flrT = p.rl = p.salvo = p.flareCd = 0; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.hist = []; p.hurtBy = 0; p.queue = []; p.leftGround = false;
     p.last = { ...idle(), t: sp === 0 ? 0 : 75, f: sp === 0 ? F.GEAR : 0, m: p.last.m }; p.prevF = p.last.f;
     this.events.push({ e: 'spawn', id: p.id });
   }
@@ -134,7 +136,7 @@ export class Room {
   }
 
   /** swap in a full load: quicker than waiting, but no missiles until it is done */
-  private reload(p: Player) { const armed = this.settings.mode !== 'free', mis = armed ? p.mis : RULES.missiles; if (p.rl > 0 || (mis >= RULES.missiles && p.flares >= RULES.flares)) return; p.rlMax = p.rl = reloadTime(mis, p.flares); p.lock = 0; }
+  private reload(p: Player) { const J = jetOf(p.jet), armed = this.settings.mode !== 'free', mis = armed ? p.mis : J.missiles; if (p.rl > 0 || (mis >= J.missiles && p.flares >= J.flares)) return; p.rlMax = p.rl = reloadTime(mis, p.flares, p.jet); p.lock = 0; }
   /** three pairs of flares fan out over a third of a second; each pair gives incoming seekers something hotter to look at */
   private dispense(p: Player) {
     const s = p.plane!; if (p.salvo <= 0 || (p.salvoT -= TICK) > 0) return; const n = 3 - p.salvo--; p.salvoT = 0.13;
@@ -143,15 +145,15 @@ export class Room {
   }
 
   private combat(p: Player) {
-    const s = p.plane!, fw = rot(s.q, [0, 0, -1]), armed = this.settings.mode !== 'free';
+    const J = jetOf(p.jet), s = p.plane!, fw = rot(s.q, [0, 0, -1]), armed = this.settings.mode !== 'free';
     // seeker
     const inCone = (o: Player | undefined) => { if (!o?.plane || o.plane.dead || o.plane.ground) return -1; const r = sub(o.plane.p, s.p), R = len(r), c = dot(r, fw) / (R || 1); return R < RULES.lockRange && R > 150 && c > RULES.lockCone && this.clear(s.p, o.plane.p) ? c : -1; };
     let t = this.get(p.lockTo); if (inCone(t) < 0) { t = undefined; let best = 0; for (const o of this.players) if (o !== p) { const c = inCone(o); if (c > best) { best = c; t = o; } } if (t) { if (t.id !== p.lockTo) p.lock = 0; p.lockTo = t.id; } }
-    if (t && armed && p.mis > 0 && p.rl <= 0) p.lock = Math.min(1, p.lock + TICK / RULES.lockTime); else { p.lock = Math.max(0, p.lock - TICK * 2); if (p.lock === 0 && !t) p.lockTo = 0; }
+    if (t && armed && p.mis > 0 && p.rl <= 0) p.lock = Math.min(1, p.lock + (TICK / RULES.lockTime) * J.lock); else { p.lock = Math.max(0, p.lock - TICK * 2); if (p.lock === 0 && !t) p.lockTo = 0; }
     // spares arrive one by one; a full reload brings everything at once
     p.flareCd -= TICK; this.dispense(p); if (p.bot && armed && p.rl <= 0 && p.mis === 0) this.reload(p);
-    if (p.rl > 0) { p.rl -= TICK; if (p.rl <= 0) { p.rl = 0; p.mis = armed ? RULES.missiles : p.mis; p.flares = RULES.flares; p.misT = p.flrT = 0; } }
-    else { if (armed && p.mis < RULES.missiles) { p.misT += TICK / RULES.reload; if (p.misT >= 1) { p.misT = 0; p.mis++; } } else p.misT = 0; if (p.flares < RULES.flares) { p.flrT += TICK / RULES.flareReload; if (p.flrT >= 1) { p.flrT = 0; p.flares++; } } else p.flrT = 0; }
+    if (p.rl > 0) { p.rl -= TICK; if (p.rl <= 0) { p.rl = 0; p.mis = armed ? J.missiles : p.mis; p.flares = J.flares; p.misT = p.flrT = 0; } }
+    else { if (armed && p.mis < J.missiles) { p.misT += TICK / (RULES.reload * J.reload); if (p.misT >= 1) { p.misT = 0; p.mis++; } } else p.misT = 0; if (p.flares < J.flares) { p.flrT += TICK / RULES.flareReload; if (p.flrT >= 1) { p.flrT = 0; p.flares++; } } else p.flrT = 0; }
     if (armed && !(p.last.f & F.FIRE) && !s.dead) p.ammo = Math.min(RULES.ammo, p.ammo + 2); // the gun never runs dry for good, it only needs to cool
     // cannon
     p.gunT = Math.max(0, p.gunT - 1);
@@ -176,7 +178,7 @@ export class Room {
         const h = o.hist.length ? o.hist[Math.max(0, o.hist.length - 1 - b.lag)] : null, c = h ? h.p : o.plane.p; // rewind to what the shooter saw
         const d = sub(p1, b.p), m = sub(c, b.p), u = clamp(dot(m, d) / dot(d, d), 0, 1), q = sub(mad(b.p, d, u), c);
         const l = rot([-o.plane.q[0], -o.plane.q[1], -o.plane.q[2], o.plane.q[3]], q);
-        if ((l[0] / 8.5) ** 2 + (l[1] / 5) ** 2 + (l[2] / 10) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg, b.by, 'gun', add(c, q)); break; }
+        if ((l[0] / 8.5) ** 2 + (l[1] / 5) ** 2 + (l[2] / 10) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg * jetOf(this.get(b.by)?.jet).gun, b.by, 'gun', add(c, q)); break; }
       }
       b.p = p1; if (p1[1] < this.terrain.height(p1[0], p1[2])) b.t = 99;
     }
@@ -200,7 +202,7 @@ export class Room {
   }
 
   private hurt(o: Player, dmg: number, by: number, how: 'gun' | 'missile', at: V3) {
-    const s = o.plane!; if (s.dead || this.phase !== 'live') return; const real = Math.min(dmg, s.hp); s.hp -= dmg; o.hurtBy = by; o.hurtAt = this.k * TICK; const a = this.get(by); if (a && a !== o) a.dmg += Math.round(real);
+    const s = o.plane!; if (s.dead || this.phase !== 'live') return; dmg /= jetOf(o.jet).armor; const real = Math.min(dmg, s.hp); s.hp -= dmg; o.hurtBy = by; o.hurtAt = this.k * TICK; const a = this.get(by); if (a && a !== o) a.dmg += Math.round(real);
     this.events.push({ e: 'hit', by, id: o.id, hp: Math.max(0, Math.round(s.hp)), p: r1(at) }); if (s.hp <= 0) this.down(o, how);
   }
   private down(o: Player, how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone') {

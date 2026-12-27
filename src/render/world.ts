@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Terrain } from '../../shared/terrain';
 import { BASE } from '../../shared/terrain';
+import { CITY } from '../../shared/maps';
 import { A, SKY_GLSL, applyAtmo } from './atmo';
 import { at, box, cyl, merge } from './geo';
 
@@ -45,6 +46,7 @@ export function buildBase(): { group: THREE.Group; setNight(k: number): void } {
   return { group: g, setNight(k) { pu.uK.value = 0.25 + k * 2.2; lit.color.setRGB(0.02 + 2.2 * k, 0.018 + 1.6 * k, 0.015 + 0.9 * k); } };
 }
 
+const inCity = (x: number, z: number) => Math.hypot((x - CITY.x) / CITY.rx, (z - CITY.z) / CITY.rz) < 1.06;
 function treeTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d')!; g.clearRect(0, 0, 256, 512); g.fillStyle = '#2a2018'; g.fillRect(122, 60, 12, 450);
   for (let y = 24; y < 480; y += 5) { const w = 8 + ((y - 20) / 470) * 104 * (0.8 + 0.35 * Math.random()); for (let i = 0; i < 26; i++) { const x = (Math.random() * 2 - 1) * w, l = 10 + Math.random() * 18, s = 22 + Math.random() * 46 + (1 - Math.abs(x) / w) * -10; g.strokeStyle = `rgba(${s * 0.62 | 0},${s | 0},${s * 0.5 | 0},.95)`; g.lineWidth = 2.4 + Math.random() * 2; g.beginPath(); g.moveTo(128 + x * 0.8, y - Math.abs(x) * 0.1); g.lineTo(128 + x + Math.sign(x) * l * 0.5, y + l * 0.75 + Math.abs(x) * 0.16); g.stroke(); } }
@@ -70,11 +72,11 @@ export class Scatter {
   private fill(ti: number, tj: number) {
     const slot = this.free.pop(); if (slot === undefined) return; this.tiles.set(ti + ',' + tj, slot); const N = 128, wi = ((ti % N) + N) % N, wj = ((tj % N) + N) % N; let seed = wi * 7919 + wj * 104729 + 17; const rn = () => h1((seed = (seed * 1664525 + 1013904223) | 0)); const T = this.T, col = new THREE.Color();
     const b0 = slot * this.per; for (let n = 0; n < this.per; n++) {
-      const x = (ti + rn()) * this.TS, z = (tj + rn()) * this.TS, h = T.raw(x, z), clump = Math.sin(x * 0.009 + 1.7) * Math.sin(z * 0.0083) + Math.sin(x * 0.031 + z * 0.027) * 0.6 + rn() * 0.9 - 0.45, valley = h < 1545; let ok = h > T.water + 8 && h < 3150 + rn() * 400 && clump > (valley ? 0.55 : -0.05); if (ok && Math.abs(x) < 900 && Math.abs(z) < 2300) ok = false; if (ok && T.slope(x, z) > 0.85) ok = false;
-      if (ok) { const s = (valley ? 9 : 14) * (0.6 + rn() * 0.8); this.m.compose(this.p.set(x, h - 0.4, z), this.q.setFromEuler(this.e.set(0, rn() * 6.3, 0)), this.s.set(s * (valley ? 1.5 : 1), s, s * (valley ? 1.5 : 1))); col.setRGB(0.8 + rn() * 0.5, 0.85 + rn() * 0.4 + (valley ? 0.25 : 0), 0.7 + rn() * 0.3); } else { this.m.makeScale(0, 0, 0); }
+      const x = (ti + rn()) * this.TS, z = (tj + rn()) * this.TS, h = T.raw(x, z), clump = Math.sin(x * 0.009 + 1.7) * Math.sin(z * 0.0083) + Math.sin(x * 0.031 + z * 0.027) * 0.6 + rn() * 0.9 - 0.45, valley = h < 1545; let ok = h > T.water + 8 && h < 3150 + rn() * 400 && clump > (valley ? 0.55 : -0.05); const bio = T.map; if (bio === 'glacier') ok = false; if (bio === 'desert') ok = ok && h < 1600 && rn() < 0.22; if (bio === 'coast') ok = ok && rn() < 0.6 && !inCity(x, z); if (ok && Math.abs(x) < 900 && Math.abs(z) < 2300) ok = false; if (ok && T.slope(x, z) > 0.85) ok = false;
+      if (ok) { const s = (bio === 'desert' ? 3.2 : valley ? 9 : bio === 'coast' ? 7 : 14) * (0.6 + rn() * 0.8); this.m.compose(this.p.set(x, h - 0.4, z), this.q.setFromEuler(this.e.set(0, rn() * 6.3, 0)), this.s.set(s * (valley ? 1.5 : 1), s, s * (valley ? 1.5 : 1))); col.setRGB(0.8 + rn() * 0.5, 0.85 + rn() * 0.4 + (valley ? 0.25 : 0), 0.7 + rn() * 0.3); } else { this.m.makeScale(0, 0, 0); }
       this.tree.setMatrixAt(b0 + n, this.m); this.tree.setColorAt(b0 + n, col);
     }
-    const cx = (ti + 0.5) * this.TS, cz = (tj + 0.5) * this.TS, v = rn() < 0.3, h0 = this.hN * slot; for (let n = 0; n < this.hN; n++) { const x = cx + (rn() + rn() - 1) * 130, z = cz + (rn() + rn() - 1) * 130, h = T.raw(x, z); if (v && h > 1472 && h < 1760 && T.slope(x, z) < 0.16 && !(Math.abs(x - 200) < 1000 && Math.abs(z) < 2500)) { const s = 0.7 + rn() * 0.6; this.m.compose(this.p.set(x, h, z), this.q.setFromEuler(this.e.set(0, Math.floor(rn() * 4) * 1.57 + 0.3, 0)), this.s.set(s, s, s)); const w = 0.35 + rn() * 0.35; col.setRGB(w, w * 0.93, w * 0.82); } else this.m.makeScale(0, 0, 0); this.house.setMatrixAt(h0 + n, this.m); this.house.setColorAt(h0 + n, col); }
+    const cx = (ti + 0.5) * this.TS, cz = (tj + 0.5) * this.TS, v = rn() < 0.3, h0 = this.hN * slot; for (let n = 0; n < this.hN; n++) { const x = cx + (rn() + rn() - 1) * 130, z = cz + (rn() + rn() - 1) * 130, h = T.raw(x, z); if (v && T.map !== 'glacier' && (T.map !== 'desert' || rn() < 0.5) && !(T.map === 'coast' && inCity(x, z)) && h > (T.map === 'valley' ? 1472 : T.water + 7) && h < 1760 && T.slope(x, z) < 0.16 && !(Math.abs(x - 200) < 1000 && Math.abs(z) < 2500)) { const s = 0.7 + rn() * 0.6; this.m.compose(this.p.set(x, h, z), this.q.setFromEuler(this.e.set(0, Math.floor(rn() * 4) * 1.57 + 0.3, 0)), this.s.set(s, s, s)); const w = 0.35 + rn() * 0.35; col.setRGB(w, w * 0.93, w * 0.82); } else this.m.makeScale(0, 0, 0); this.house.setMatrixAt(h0 + n, this.m); this.house.setColorAt(h0 + n, col); }
     const mark = (a: THREE.BufferAttribute, s: number, c: number) => { a.addUpdateRange(s, c); a.needsUpdate = true; }; mark(this.tree.instanceMatrix, b0 * 16, this.per * 16); mark(this.tree.instanceColor!, b0 * 3, this.per * 3); mark(this.house.instanceMatrix, h0 * 16, this.hN * 16); mark(this.house.instanceColor!, h0 * 3, this.hN * 3);
   }
   flush() { for (const a of [this.tree.instanceMatrix, this.tree.instanceColor!, this.house.instanceMatrix, this.house.instanceColor!]) a.clearUpdateRanges(); }

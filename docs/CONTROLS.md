@@ -58,3 +58,14 @@ As quick as Standard, but the stick rolls the jet and pulls the nose, so full lo
 All keys can be changed in Settings.
 
 Simulator flight models: Beginner levels the wings and pulls up near terrain. Arcade is the default. Realistic loses more speed in turns. Expert removes the stall protection.
+
+## Voice chat
+
+Turn it on in the room or in the pause menu and allow the microphone. In the air:
+
+| | Phone | Keyboard |
+|---|---|---|
+| Microphone on or off | MIC button | tap P |
+| Push to talk | | hold P |
+
+Mute the other pilot in the room or in the pause menu.

@@ -1,4 +1,7 @@
-export const PROTOCOL = 1;
+import { MapId, isMap } from './maps.js';
+import { JETS } from './jets.js';
+
+export const PROTOCOL = 2;
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 export const TICK = 1 / 30;
 
@@ -7,9 +10,10 @@ export interface Settings {
   mode: RoomMode; minutes: number; score: number;
   time: number; // hour of day
   weather: 'clear' | 'scattered' | 'overcast' | 'storm';
-  start: 'air' | 'runway'; bot: 0 | 1 | 2 | 3; regen: boolean;
+  start: 'air' | 'runway'; bot: 0 | 1 | 2 | 3; regen: boolean; map: MapId;
+  foe: number; // jet of the computer pilot, -1 = surprise
 }
-export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false };
+export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false, map: 'valley', foe: -1 };
 
 export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   const s = { ...base }; if (!x || typeof x !== 'object') return s;
@@ -20,6 +24,7 @@ export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   if (['clear', 'scattered', 'overcast', 'storm'].includes(x.weather)) s.weather = x.weather;
   if (x.start === 'air' || x.start === 'runway') s.start = x.start;
   if (typeof x.regen === 'boolean') s.regen = x.regen;
+  if (isMap(x.map)) s.map = x.map; s.foe = Math.round(num(x.foe, -1, JETS.length - 1, s.foe));
   return s;
 }
 export const cleanName = (x: any): string => {
@@ -27,7 +32,7 @@ export const cleanName = (x: any): string => {
   return s || 'Pilot-' + Math.floor(100 + Math.random() * 900);
 };
 
-export interface PlayerInfo { id: number; name: string; ready: boolean; host: boolean; bot: boolean; on: boolean; skin: number; k: number; d: number; dmg: number; ping: number }
+export interface PlayerInfo { id: number; name: string; ready: boolean; host: boolean; bot: boolean; on: boolean; skin: number; jet: number; k: number; d: number; dmg: number; ping: number }
 export type Phase = 'lobby' | 'count' | 'live' | 'end';
 export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number }
 

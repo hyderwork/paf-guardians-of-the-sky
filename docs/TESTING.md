@@ -1,10 +1,14 @@
-# Testing report, Phase 1, version 0.1.4 (27 December 2026)
+# Testing report, version 0.2.0 (28 December 2026)
 
 ## Passed
 
 | Check | How |
 |---|---|
-| 21 automated tests: missile and flare reload, flares fooling missiles, response time of Standard, flip and roll, take-off on afterburner, easy steering, terrain avoidance, tilt direction, recovery after lag, level flight, take-off, stall, terrain crash, replay match, cannon and missile kills, speed-hack limit, room roles, malformed input, reconnect by token | `npm test`, also on GitHub Actions |
+| 26 automated tests: all four maps (level runway, safe starts, take-off with every jet), jet differences, map change in a room, voice set-up messages, a clip for every radio line, missile and flare reload, flares fooling missiles, response time of Standard, flip and roll, take-off on afterburner, easy steering, terrain avoidance, tilt direction, recovery after lag, level flight, take-off, stall, terrain crash, replay match, cannon and missile kills, speed-hack limit, room roles, malformed input, reconnect by token | `npm test`, also on GitHub Actions |
+| Every map and every jet: chosen in the menu, flown outside and in the cockpit, no console errors | Headless Chrome, emulated phone |
+| Computer pilot at four levels against a scripted player, one map with each opponent jet: no crashes, wins rise with level | Simulation script |
+| Voice chat over both kinds of room: turn on, hear each other, mute, microphone off, leave, join again | Two headless Chrome processes on one machine with an artificial microphone tone; sound level measured on the receiving side |
+| Radio lines are understandable, alone and over a full afterburner take-off | Speech recogniser (Whisper base.en) on the clips and on the game's recorded output |
 | 1v1 through the WebSocket server: create, open link, join, settings sync, ready, fight, eject, respawn, chat | Two separate headless Chrome processes, one machine |
 | 1v1 through WebRTC, same steps | Two separate headless Chrome processes, one machine, local broker |
 | Standard controls: mouse, keys, touch stick in four directions, simulated tilt sensor, slider, flip, flick to roll, gun pull, automatic take-off and wheels, full screen on and off | Headless Chrome, desktop and emulated phone |
@@ -29,5 +33,6 @@
 - The Vercel function (not deployed yet), and how long direct rooms stay stable.
 - Load, memory use over long sessions, gamepads.
 - Whether the sharper picture holds 60 frames on real phones. One frame at the Low preset costs about a third more than in 0.1.2 on the test machine; automatic detail is there to compensate.
+- Voice chat with real microphones, headphones or echo, and between two different networks.
 - Phone vibration.
-- How it sounds to a person. Levels and spectra were measured, but nobody has listened to it.
+- How it sounds to a person. Levels, spectra and speech recognition were checked, but nobody has listened to it.

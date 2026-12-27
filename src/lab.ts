@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { PRESETS, Stage, loadTerrain } from './render/stage';
+import { PRESETS, Stage } from './render/stage';
+import { getMap } from './render/maps';
 import { buildJet } from './render/jet';
 import { burner, vapour } from './render/fx';
 (async () => {
   try {
-    const T = await loadTerrain('/terrain/height.bin.gz', () => {}); const st = new Stage(document.getElementById('c') as HTMLCanvasElement, T); const Q = new URLSearchParams(location.search); await st.build({ ...PRESETS[Q.get('q') ?? 'high'], ...JSON.parse(Q.get('o') ?? '{}') }, async () => {}); (window as any).st = st; (window as any).THREE = THREE;
-    const j = buildJet(0, 2048), b = burner(), v = vapour(); b.mesh.position.copy(j.nozzle); const fg = new THREE.Group(); fg.add(b.mesh, v.mesh); st.fx.add(fg); st.near.add(j.root); (window as any).jet = j;
+    const T = await getMap((new URLSearchParams(location.search).get('map') ?? 'valley') as any); const st = new Stage(document.getElementById('c') as HTMLCanvasElement, T); const Q = new URLSearchParams(location.search); await st.build({ ...PRESETS[Q.get('q') ?? 'high'], ...JSON.parse(Q.get('o') ?? '{}') }, async () => {}); (window as any).st = st; (window as any).THREE = THREE;
+    const j = buildJet(0, 2048, +(Q.get('jet') ?? 0)), b = burner(), v = vapour(); b.mesh.position.copy(j.nozzle); const fg = new THREE.Group(); fg.add(b.mesh, v.mesh); st.fx.add(fg); st.near.add(j.root); (window as any).jet = j;
     (window as any).shot = (o: any) => {
       const V = { pitch: 0, roll: 0, yaw: 0, gear: 0, flap: 0, brake: 0, ab: 0, eng: 0.8, canopy: 0, damage: 0, ground: false, speed: 0, missiles: 4, night: 0, ...(o.v || {}) }; if (o.env) st.env(o.env); if (o.skin !== undefined) j.setSkin(o.skin);
       const p = new THREE.Vector3(...(o.p || [600, 3300, 3000])); j.root.position.copy(p); j.root.rotation.set(...((o.r || [0, 0, 0]) as [number, number, number]), 'YXZ'); j.root.visible = o.jet !== false; for (let i = 0; i < 40; i++) j.update(V as any, 0.05, 1); b.set(V.ab, V.eng, 1); v.set(o.vap ?? 0, 1); fg.position.copy(p); fg.quaternion.copy(j.root.quaternion);

@@ -1,13 +1,13 @@
 {
   "name": "paf-guardians-of-the-sky",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "bake": "node scripts/bake-terrain.mjs",
+    "bake": "node scripts/bake-terrain.mjs valley && node scripts/bake-terrain.mjs desert && node scripts/bake-terrain.mjs coast && node scripts/bake-terrain.mjs glacier",
     "dev": "npm run bake && concurrently -k \"tsx watch server/standalone.ts\" \"vite\"",
     "build": "npm run bake && tsc --noEmit && vite build",
     "server": "npm run bake && tsx server/standalone.ts",

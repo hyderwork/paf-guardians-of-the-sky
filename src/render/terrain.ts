@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../../shared/terrain';
 import { A, Blit, SKY_GLSL, pass } from './atmo';
 import type { Tex } from './textures';
+import { CITY, MAPS } from '../../shared/maps';
 
 export interface TerrainQ { grid: number; range: number; oct: number }
 
@@ -13,11 +14,11 @@ float hRaw(vec2 xz){ vec2 t=(xz/uSize+.5)*uN; vec2 i=floor(t), f=t-i; ivec2 k=iv
 /** Quadtree terrain with continuous geomorphing (CDLOD). One instanced draw call. */
 export class TerrainView {
   mesh: THREE.Mesh; mat: THREE.ShaderMaterial; hTex: THREE.DataTexture; private geo!: THREE.InstancedBufferGeometry; private aN!: THREE.InstancedBufferAttribute; private aM!: THREE.InstancedBufferAttribute;
-  private mm: { min: Float32Array; max: Float32Array; n: number }[] = []; private shadowRt: THREE.WebGLRenderTarget; private shadowMat: THREE.ShaderMaterial; private nrmRt: THREE.WebGLRenderTarget;
+  private mm: { min: Float32Array; max: Float32Array; n: number }[] = []; private shadowRt: THREE.WebGLRenderTarget; private shadowMat: THREE.ShaderMaterial; private nrmRt: THREE.WebGLRenderTarget; private flow: THREE.DataTexture;
   readonly LEAF = 384; readonly LV = 6; private range = 2.6; private fr = new THREE.Frustum(); private count = 0; private bx = new THREE.Box3();
   constructor(private r: THREE.WebGLRenderer, private blit: Blit, public T: Terrain, tex: Tex, q: TerrainQ) {
     const n = T.n; this.hTex = new THREE.DataTexture(T.h, n, n, THREE.RedFormat, THREE.FloatType); this.hTex.internalFormat = 'R32F'; this.hTex.minFilter = this.hTex.magFilter = THREE.NearestFilter; this.hTex.needsUpdate = true;
-    const flow = new THREE.DataTexture(T.flow, n / 2, n / 2, THREE.RedFormat); flow.wrapS = flow.wrapT = THREE.RepeatWrapping; flow.minFilter = flow.magFilter = THREE.LinearFilter; flow.needsUpdate = true;
+    const flow = (this.flow = new THREE.DataTexture(T.flow, n / 2, n / 2, THREE.RedFormat)); flow.wrapS = flow.wrapT = THREE.RepeatWrapping; flow.minFilter = flow.magFilter = THREE.LinearFilter; flow.needsUpdate = true;
     const base = { uH: { value: this.hTex }, uN: { value: n }, uSize: { value: T.size }, uWater: { value: T.water } };
     // normal xz, cavity (AO), flow
     this.nrmRt = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
@@ -32,7 +33,7 @@ export class TerrainView {
     for (let L = 0; L < this.LV; L++) { this.mm.push({ min, max, n: m }); const o = m >> 1, a = new Float32Array(o * o).fill(1e9), b = new Float32Array(o * o).fill(-1e9); for (let j = 0; j < o * 2; j++) for (let i = 0; i < o * 2; i++) { const k = (j >> 1) * o + (i >> 1); a[k] = Math.min(a[k], min[j * m + i]); b[k] = Math.max(b[k], max[j * m + i]); } m = o; min = a; max = b; }
 
     this.mat = new THREE.ShaderMaterial({
-      toneMapped: false, defines: { OCT: q.oct, GRID: q.grid.toFixed(1) },
+      toneMapped: false, defines: { OCT: q.oct, GRID: q.grid.toFixed(1), BIOME: MAPS[T.map].biome },
       uniforms: { ...A, ...base, uNrm: { value: this.nrmRt.texture }, uShadow: { value: this.shadowRt.texture }, uDet: { value: tex.detail }, uDetN: { value: tex.detailN }, uSil: { value: null }, uPl: { value: [new THREE.Matrix4(), new THREE.Matrix4()] }, uPlOn: { value: new THREE.Vector2() }, uCamW: { value: new THREE.Vector2() }, uRain: { value: 0 } },
       vertexShader: /* glsl */ `
         ${COMMON} attribute vec4 aN; attribute vec2 aM; uniform vec3 uCam; uniform vec2 uCamW; uniform sampler2D uNrm, uDet; varying vec3 vWR; varying vec2 vXZ; varying float vRaw;
@@ -48,8 +49,9 @@ export class TerrainView {
     const g = new THREE.InstancedBufferGeometry(), n = q.grid, pos: number[] = [], idx: number[] = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) pos.push(i / n, 0, j / n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; (i + j) & 1 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); this.aN = new THREE.InstancedBufferAttribute(new Float32Array(4 * 1400), 4); this.aM = new THREE.InstancedBufferAttribute(new Float32Array(2 * 1400), 2); this.aN.setUsage(THREE.DynamicDrawUsage); this.aM.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aN', this.aN); g.setAttribute('aM', this.aM);
-    this.geo?.dispose(); this.geo = g; this.range = q.range; if (this.mesh) this.mesh.geometry = g; this.mat.defines = { OCT: q.oct, GRID: n.toFixed(1) }; this.mat.needsUpdate = true;
+    this.geo?.dispose(); this.geo = g; this.range = q.range; if (this.mesh) this.mesh.geometry = g; this.mat.defines = { OCT: q.oct, GRID: n.toFixed(1), BIOME: MAPS[this.T.map].biome }; this.mat.needsUpdate = true;
   }
+  dispose() { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); this.shadowMat.dispose(); this.hTex.dispose(); this.flow.dispose(); this.nrmRt.dispose(); this.shadowRt.dispose(); }
   bakeShadow() { this.shadowMat.uniforms.uL.value.copy(A.uSun.value); this.blit.draw(this.shadowMat, this.shadowRt); }
   update(cam: THREE.PerspectiveCamera) {
     const c = cam.position, S = this.T.size, R = this.LEAF * 32, far = A.uFar.value; this.mat.uniforms.uCamW.value.set(c.x - S * Math.round(c.x / S), c.z - S * Math.round(c.z / S)); A.uCam.value.copy(c);
@@ -69,6 +71,10 @@ export class TerrainView {
 }
 
 const GROUND_FS = /* glsl */ `
+#define CITYX ${CITY.x.toFixed(1)}
+#define CITYZ ${CITY.z.toFixed(1)}
+#define CITYRX ${CITY.rx.toFixed(1)}
+#define CITYRZ ${CITY.rz.toFixed(1)}
 uniform sampler2D uNrm, uShadow, uDet, uDetN, uSil, uWeather; uniform mat4 uPl[2]; uniform vec2 uPlOn, uWind; uniform vec4 uCloud; uniform float uRain;
 varying vec3 vWR; varying vec2 vXZ; varying float vRaw;
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -94,22 +100,48 @@ void main(){
   float valley=1.-smoothstep(1530.,1760.,h+d3.a*60.), sn=h+(d3.a-.5)*900.+(d4.a-.5)*700.+(rk-.5)*420.-N.z*-380.+(1.-ao)*500.;
   float snow=smoothstep(3650.,4350.,sn)*(1.-smoothstep(.30,.46,slope+(rk-.45)*.42-smoothstep(5200.,6900.,h)*.1));
   float ice=smoothstep(.42,.6,flow)*smoothstep(3300.,3900.,h)*(1.-smoothstep(.05,.16,slope));
+  #if BIOME==1 || BIOME==2
+    snow=0.; ice=0.;
+  #elif BIOME==3
+    { float t=h+(d3.a-.5)*500.+(rk-.5)*300.+(1.-ao)*400.; snow=smoothstep(1500.,1750.,t)*(1.-smoothstep(.24,.42,slope+(rk-.45)*.45-smoothstep(5200.,6900.,h)*.1)); ice=(1.-smoothstep(1600.,1950.,h+d3.a*160.))*(1.-smoothstep(.03,.1,slope)); ice=max(ice,smoothstep(.42,.6,flow)*(1.-smoothstep(.05,.16,slope))); }
+  #endif
   float rockW=smoothstep(.13,.30,slope+(d2.b-.5)*.12), veg=(1.-smoothstep(2500.,3500.,h+(d3.b-.5)*1300.+N.z*-300.))*(1.-smoothstep(.2,.42,slope+(d2.g-.4)*.1));
   float strata=texture2D(uDet,vec2(wp.y/520.+d3.a*.35+wp.x/9000.,wp.x/21000.)).a;
   vec3 rockC=mix(vec3(.105,.094,.085),vec3(.265,.23,.195),smoothstep(.2,.85,rk*.25+strata*.55+d4.g*.3)); rockC=mix(rockC,vec3(.19,.125,.085),smoothstep(.55,.8,d4.b)*.5); rockC*=.42+1.05*rk*rk+.32*rk; rockC*=mix(.62,1.12,smoothstep(.35,.95,ao));
   vec3 scree=mix(vec3(.17,.155,.135),vec3(.33,.30,.26),d2.g*.6+d4.g*.45)*(.72+.5*d1.g); vec3 grass=mix(vec3(.085,.088,.034),vec3(.19,.165,.075),d2.b*.8+d3.a*.5-.2)*(.75+.5*d1.b);
   float forest=smoothstep(.46,.58,d3.b*.6+d2.a*.45)*smoothstep(1560.,1750.,h)*(1.-smoothstep(2900.,3400.,h))*(1.-smoothstep(.26,.44,slope)); vec3 fc=mix(vec3(.014,.026,.012),vec3(.035,.052,.02),d1.b*.6+d2.g*.4);
   vec3 alb=mix(mix(scree,grass,veg),rockC,rockW); alb=mix(alb,fc,forest*.88*veg);
+  #if BIOME==1
+    { float band=texture2D(uDet,vec2(wp.y/210.+d3.a*.12,wp.x/26000.+.3)).a, b2=texture2D(uDet,vec2(wp.y/47.,.7)).g; rockC=mix(vec3(.235,.125,.07),vec3(.43,.29,.18),smoothstep(.3,.7,band)); rockC=mix(rockC,vec3(.5,.39,.27),smoothstep(.62,.8,b2)*.45); rockC*=(.45+1.*rk)*mix(.6,1.1,smoothstep(.35,.95,ao));
+      vec3 sand=mix(vec3(.43,.27,.145),vec3(.56,.40,.245),d3.a*.6+d4.g*.5); sand*=.88+.2*d2.b; float gr=(1.-smoothstep(2300.,4600.,length(vXZ)))*.7; sand=mix(sand,vec3(.36,.29,.205)*(.75+.5*d1.g),gr); alb=mix(sand,rockC,smoothstep(.07,.2,slope+(d2.b-.5)*.05));
+      float bush=smoothstep(.66,.74,texture2D(uDet,vXZ/173.).g*.55+d2.a*.5)*(1.-rockW)*(1.-smoothstep(2500.,9000.,dist)); alb=mix(alb,vec3(.075,.075,.035),bush*.7); float rp=(1.-smoothstep(120.,700.,dist))*(1.-rockW); rn.xz+=rp*.55*vec2(.3,1.)*sin(dot(vXZ,vec2(.5,1.55))+d2.a*11.); veg=0.; }
+  #elif BIOME==2
+    { rockC=mix(vec3(.23,.185,.14),vec3(.40,.34,.265),smoothstep(.25,.75,strata*.7+rk*.3))*(.5+1.*rk)*mix(.62,1.12,smoothstep(.35,.95,ao)); vec3 dry=mix(vec3(.30,.25,.165),vec3(.40,.34,.235),d2.b*.7+d3.a*.3)*(.75+.5*d1.b); float scrub=smoothstep(.42,.62,d3.b*.5+d2.g*.5+(1.-ao)*.5)*(1.-smoothstep(.22,.4,slope)); vec3 gc=mix(dry,mix(vec3(.07,.085,.033),vec3(.13,.135,.06),d2.a),scrub*.75); alb=mix(gc,rockC,smoothstep(.1,.26,slope+(d2.b-.5)*.1));
+      vec2 cq=(vXZ-vec2(CITYX,CITYZ))/vec2(CITYRX,CITYRZ); float ur=1.-smoothstep(.9,1.05,length(cq)+(d3.b-.5)*.25); if(ur>.01&&h>uWater+3.){ vec2 g=vXZ-vec2(CITYX,CITYZ), b=vec2(120.,90.), f=abs(fract(g/b)-.5)*b; vec2 e=b*.5-f; float w=max(1.,dist*.0009), rd=1.-smoothstep(6.,6.+w,min(e.x,e.y)); float k=h21(floor(g/b)); vec3 blk=mix(vec3(.27,.245,.205),vec3(.2,.19,.18),k)*(.8+.4*d1.g); if(k>.93) blk=vec3(.06,.1,.035); vec3 cc=mix(blk,vec3(.085,.085,.09),rd*.9); alb=mix(alb,cc,ur*.93); veg=0.; valley*=1.-ur; } }
+  #elif BIOME==3
+    veg=0.; alb=mix(scree*.8,rockC*.85,rockW);
+  #endif
   // terraced fields on the valley floor
   float fld=valley*(1.-smoothstep(.012,.035,slope))*smoothstep(1470.,1476.,h)*smoothstep(.44,.52,d4.b*.5+d3.a*.5);
+  #if BIOME==1 || BIOME==3
+    fld=0.;
+  #endif
   if(fld>.01){ bool alt=d4.r>.47; vec2 q=(alt?vXZ*mat2(.92,-.39,.39,.92):vXZ*mat2(.55,.835,-.835,.55))/vec2(260.,170.)+d3.ba*.5; vec2 id=floor(q), f=fract(q); float r0=h21(id+(alt?0.:57.)), w0=260., w1=170.;
     /* split every plot at random, so no two neighbours match */ float nx=r0<.3?1.:r0<.72?2.:3.; float cx=min(floor(f.x*nx),nx-1.); f.x=fract(f.x*nx); w0/=nx; id=id*7.+vec2(cx,0.); float r1=h21(id+11.), ny=r1<.4?1.:r1<.8?2.:4.; float cy=min(floor(f.y*ny),ny-1.); f.y=fract(f.y*ny); w1/=ny; id+=vec2(0.,cy*3.+.5); float r=h21(id+3.7), r2=h21(id+19.3);
     vec3 fcol=r<.32?vec3(.066,.108,.03):r<.54?vec3(.125,.135,.05):r<.7?vec3(.21,.17,.095):r<.84?vec3(.15,.12,.08):vec3(.04,.072,.024); fcol*=.78+.44*r2; fcol=mix(fcol,grass*1.1,.16); vec4 dl=texture2D(uDet,vXZ/47.); fcol*=.78+.45*dl.b;
     float near=1.-smoothstep(500.,1500.,dist); if(near>0.) fcol*=1.-near*.22*smoothstep(.3,-.3,sin((r2>.5?f.x*w0:f.y*w1)*2.4));
     vec2 e=min(f,1.-f)*vec2(w0,w1); float ed=min(e.x,e.y), fw=max(1.,dist*.0011), edge=1.-smoothstep(1.6,3.2+fw,ed); float tree=edge*smoothstep(.45,.62,texture2D(uDet,vXZ/61.).g+(r1-.5)*.35); fcol=mix(fcol,vec3(.09,.082,.055),edge*.45); fcol=mix(fcol,vec3(.016,.026,.011),tree*.9); alb=mix(alb,fcol,fld*.9); }
   /* a few roads that wander along the valley floor */ if(valley>.05&&dist<16000.){ float nn=textureLod(uDet,vXZ/9300.,5.).a; float gr=length(vec2(dFdx(nn),dFdy(nn)))+1e-6, px=length(fwidth(vXZ))*.7, wd=max(5.,px); float md=abs(nn-.5)/gr*px; float tr=(1.-smoothstep(wd*.6,wd*1.3,md))*min(1.,7./wd+.25); alb=mix(alb,vec3(.23,.21,.17),tr*valley*(1.-smoothstep(.02,.07,slope))*.8*(1.-smoothstep(8000.,16000.,dist))); }
-  float shore=1.-smoothstep(uWater+1.,uWater+9.,h); alb=mix(alb,vec3(.34,.315,.27)*(.7+.5*d1.g),shore);
-  vec3 snowC=mix(vec3(.78,.82,.88),vec3(.9,.92,.95),d2.b); vec3 iceC=mix(vec3(.42,.5,.56),vec3(.3,.28,.26),smoothstep(.35,.75,texture2D(uDet,vec2(vXZ.x/900.,vXZ.y/900.)+d3.ba*.3).r)); snowC=mix(snowC,iceC,ice*.65);
+  float shore=1.-smoothstep(uWater+1.,uWater+9.,h); 
+  #if BIOME==2
+    alb=mix(alb,vec3(.55,.47,.34)*(.8+.35*d1.g),1.-smoothstep(uWater+2.,uWater+14.,h+d2.b*6.)); shore*=.0;
+  #endif
+  alb=mix(alb,vec3(.34,.315,.27)*(.7+.5*d1.g),shore);
+  vec3 snowC=mix(vec3(.78,.82,.88),vec3(.9,.92,.95),d2.b); vec3 iceC=mix(vec3(.42,.5,.56),vec3(.3,.28,.26),smoothstep(.35,.75,texture2D(uDet,vec2(vXZ.x/900.,vXZ.y/900.)+d3.ba*.3).r)); 
+  #if BIOME==3
+    { float cr=texture2D(uDet,vec2(vXZ.x/420.,vXZ.y/95.)+d3.ba*.25).r, mo=smoothstep(.60,.72,texture2D(uDet,vec2(vXZ.x/1500.,vXZ.y/17000.)).a); iceC=mix(vec3(.50,.62,.70),vec3(.18,.36,.46),smoothstep(.3,.1,cr)); iceC=mix(iceC,vec3(.2,.19,.18),mo*.75); iceC=mix(iceC,snowC,smoothstep(.45,.62,d2.b*.5+d3.a*.5)*.7); }
+  #endif
+  snowC=mix(snowC,iceC,ice*.65);
   float sW=max(snow,ice*.8); alb=mix(alb,snowC,sW);
   float rough=mix(.95,.55,sW), spec=.02+.02*sW;
   float nk=mix(1.6,.3,sW)*mix(.35,1.,max(rockW,.2)); N=normalize(N+rn*nk*mix(.45,1.,lodN)*(1.-valley*.75)+vec3(gn.x,0.,gn.y)*.55*(1.-rockW)*(1.-sW*.6));
@@ -136,7 +168,15 @@ void main(){
   vec3 col=alb/PI*(uSunCol*sun*sh+amb); vec3 Hh=normalize(V+uSun); float ndh=max(dot(N,Hh),0.), a2=rough*rough*rough*rough; float D=a2/(PI*pow(ndh*ndh*(a2-1.)+1.,2.)); col+=uSunCol*sun*sh*D*spec*.25/max(.25,dot(N,V));
   // water
   float wt=1.-smoothstep(uWater-1.2,uWater+.4,h);
-  if(wt>.001){ vec2 a=vXZ+vec2(uTime*1.6,uTime*2.2); vec3 wn=normalize(vec3((texture2D(uDetN,a/61.).ba-.5)*.16+(texture2D(uDetN,(vXZ-a*.3)/17.).ba-.5)*.14*lodF,1.).xzy); wn.y=1.; wn=normalize(wn); float fr=.02+.98*pow(1.-max(dot(wn,V),0.),5.); vec3 R=reflect(-V,wn); R.y=abs(R.y)+.01; float dep=clamp((uWater-h)/8.,0.,1.); vec3 bed=mix(vec3(.16,.2,.18),vec3(.025,.11,.115),dep); vec3 wc=bed/PI*(uSunCol*max(uSun.y,0.)*sh+uAmbUp)*.8; wc=mix(wc,skyLut(normalize(R)),fr); float s=pow(max(dot(normalize(V+uSun),wn),0.),420.); wc+=uSunCol*s*sh*3.; col=mix(col,wc,wt); }
+  if(wt>.001){ vec2 a=vXZ+vec2(uTime*1.6,uTime*2.2); vec3 wn=normalize(vec3((texture2D(uDetN,a/61.).ba-.5)*.16+(texture2D(uDetN,(vXZ-a*.3)/17.).ba-.5)*.14*lodF,1.).xzy); wn.y=1.;
+  #if BIOME==2
+   wn.xz+=(texture2D(uDetN,vXZ/210.+uTime*vec2(.006,.009)).ba-.5)*.34+(texture2D(uDetN,vXZ/830.-uTime*vec2(.002,.003)).ba-.5)*.22;
+  #endif
+  wn=normalize(wn); float fr=.02+.98*pow(1.-max(dot(wn,V),0.),5.); vec3 R=reflect(-V,wn); R.y=abs(R.y)+.01; float dep=clamp((uWater-h)/8.,0.,1.); vec3 bed=mix(vec3(.16,.2,.18),vec3(.025,.11,.115),dep);
+  #if BIOME==2
+    { float dp=uWater-h, wv=texture2D(uDet,vXZ/90.+uTime*.01).b; bed=mix(vec3(.12,.27,.25),vec3(.012,.085,.115),smoothstep(0.,14.,dp)); bed=mix(bed,vec3(.006,.032,.058),smoothstep(10.,42.,dp)); float fo=smoothstep(.55,1.,sin(dp*2.6+uTime*.9+wv*5.)*.5+.5)*(1.-smoothstep(.4,4.5,dp)); fo=max(fo,(1.-smoothstep(0.,.7,dp))*.9); fo=max(fo,smoothstep(.80,.88,texture2D(uDet,vXZ/57.+vec2(uTime*.012,0.)).g*.6+texture2D(uDet,vXZ/310.).b*.45)*.35*(1.-smoothstep(1500.,6000.,dist))); bed=mix(bed,vec3(.75),clamp(fo,0.,1.)*.85); }
+  #endif
+ vec3 wc=bed/PI*(uSunCol*max(uSun.y,0.)*sh+uAmbUp)*.8; wc=mix(wc,skyLut(normalize(R)),fr); float fz=smoothstep(60.,2600.,dist), s=pow(max(dot(normalize(V+uSun),wn),0.),mix(420.,34.,sqrt(fz))); float gl=texture2D(uDet,vXZ/47.+uTime*vec2(.031,.012)).g*texture2D(uDet,vXZ/71.-uTime*vec2(.017,.026)).g*4.; s*=mix(3.,.034,sqrt(sqrt(fz)))*mix(1.,(.35+.9*texture2D(uDet,vXZ/640.+uTime*.004).b)*(.45+.75*gl*gl),fz); wc+=uSunCol*s*sh; col=mix(col,wc,wt); }
   if(uRain>0.) col*=1.-.25*uRain*(1.-sW);
   gl_FragColor=vec4(atmo(col,vWR),1.);
 }`;

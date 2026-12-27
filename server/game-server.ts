@@ -17,14 +17,14 @@ const code = () => { for (;;) { const c = Array.from({ length: 6 }, () => ABC[Ma
 
 export function createGameServer(): http.Server {
   const server = http.createServer((_req, res) => { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.setHeader('access-control-allow-origin', '*'); let players = 0; for (const h of rooms.values()) players += h.seats.length; res.end(JSON.stringify({ ok: true, game: 'paf-gots', v: PROTOCOL, instance: INSTANCE, region: process.env.VERCEL_REGION ?? 'local', rooms: rooms.size, players })); });
-  const wss = new WebSocketServer({ server, maxPayload: 4096 });
+  const wss = new WebSocketServer({ server, maxPayload: 16384 });
   wss.on('connection', (ws: WebSocket) => {
     let host: RoomHost | null = null, tries = 0; const conn: Conn = { send: (o) => { if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 262144) ws.send(JSON.stringify(o)); }, close: () => ws.close(1000) };
     const idle = setTimeout(() => { if (!host) ws.close(4000, 'idle'); }, 15000);
     ws.on('message', (d) => {
       let m: any; try { m = JSON.parse(String(d)); } catch { return; } if (host) { host.message(conn, m); return; } if (++tries > 8) { ws.close(); return; }
-      if (m?.t === 'create') { if (rooms.size >= MAX_ROOMS) { conn.send({ t: 'err', code: 'BUSY' }); return; } const c = code(); const s = cleanSettings(m.s); if (s.mode === 'solo') s.mode = 'duel'; host = new RoomHost(c, loadTerrain(), s); rooms.set(c, host); host.join(conn, m.name); run(); }
-      else if (m?.t === 'join') { const c = String(m.code ?? '').toUpperCase(); const h = CODE_RE.test(c) ? rooms.get(c) : undefined; if (!h) { conn.send({ t: 'err', code: 'NOROOM', instance: INSTANCE }); return; } const r = h.join(conn, m.name, m.token); if (typeof r === 'string') conn.send({ t: 'err', code: r }); else host = h; }
+      if (m?.t === 'create') { if (rooms.size >= MAX_ROOMS) { conn.send({ t: 'err', code: 'BUSY' }); return; } const c = code(); const s = cleanSettings(m.s); if (s.mode === 'solo') s.mode = 'duel'; host = new RoomHost(c, loadTerrain(s.map), s, loadTerrain); rooms.set(c, host); host.join(conn, m.name, undefined, m.jet, m.skin); run(); }
+      else if (m?.t === 'join') { const c = String(m.code ?? '').toUpperCase(); const h = CODE_RE.test(c) ? rooms.get(c) : undefined; if (!h) { conn.send({ t: 'err', code: 'NOROOM', instance: INSTANCE }); return; } const r = h.join(conn, m.name, m.token, m.jet, m.skin); if (typeof r === 'string') conn.send({ t: 'err', code: r }); else host = h; }
     });
     ws.on('close', () => { clearTimeout(idle); host?.drop(conn); }); ws.on('error', () => ws.close());
   });

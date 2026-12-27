@@ -2,21 +2,26 @@ import { Room, Player } from './room.js';
 import { Input, Mode } from './flight.js';
 import { GameEvent, PROTOCOL, Settings, cleanName, cleanSettings } from './protocol.js';
 import type { Terrain } from './terrain.js';
+import type { MapId } from './maps.js';
+import { JETS } from './jets.js';
 
 export interface Conn { send(o: any): void; close(): void }
-interface Seat { conn: Conn; token: string; p: Player; chatT: number; msgs: number; msgT: number; last: number }
+interface Seat { conn: Conn; token: string; p: Player; chatT: number; voiceT: number; voice: number; msgs: number; msgT: number; last: number }
 const token = () => { const a = new Uint8Array(12); globalThis.crypto.getRandomValues(a); return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join(''); };
 
 /** Runs one room and talks to its players. Used by the online server, by a peer host, and by solo play. */
 export class RoomHost {
   room: Room; seats: Seat[] = []; created = Date.now(); lastActive = Date.now(); closed = false;
-  constructor(public code: string, terrain: Terrain, settings: Partial<Settings>) { this.room = new Room(code, terrain, settings); }
+  constructor(public code: string, terrain: Terrain, settings: Partial<Settings>, private load?: (m: MapId) => Terrain | Promise<Terrain>) { this.room = new Room(code, terrain, settings); }
 
-  join(conn: Conn, name: unknown, tok?: unknown): Seat | string {
+  /** the ground must be the one everybody chose before a match can begin */
+  private async ground() { const m = this.room.settings.map; if (this.room.terrain.map === m || !this.load) return; try { const T = await this.load(m); if (this.room.settings.map === m) { this.room.terrain = T; this.room.dirty = true; this.maybeStart(); } } catch (e) { console.error('map', m, e); } }
+  private look(p: Player, jet: unknown, skin: unknown) { const j = Math.round(Number(jet)), k = Math.round(Number(skin)); if (j >= 0 && j < JETS.length) p.jet = j; if (k >= 0 && k < 4) p.skin = k; this.room.dirty = true; }
+  join(conn: Conn, name: unknown, tok?: unknown, jet?: unknown, skin?: unknown): Seat | string {
     if (typeof tok === 'string') { const s = this.seats.find((x) => x.token === tok); if (s) { const old = s.conn; s.conn = conn; s.p.on = true; s.p.gone = 0; s.msgs = 0; s.last = Date.now(); this.room.dirty = true; if (old !== conn) old.close(); this.welcome(s); return s; } }
     if (this.room.players.length >= this.room.max && this.room.phase === 'lobby') { const g = this.seats.find((x) => !x.p.on && !x.p.host); if (g) this.kickSeat(g, false); } // a pilot who vanished from the lobby frees the slot
-    const p = this.room.addPlayer(cleanName(name)); if (!p) return 'FULL';
-    const s: Seat = { conn, token: token(), p, chatT: 0, msgs: 0, msgT: Date.now(), last: Date.now() }; this.seats.push(s); this.welcome(s); this.chat(0, `${p.name} joined`); return s;
+    const p = this.room.addPlayer(cleanName(name)); if (!p) return 'FULL'; this.look(p, jet, skin); if (this.room.settings.mode === 'free' && this.room.phase === 'live') this.room.spawn(p);
+    const s: Seat = { conn, token: token(), p, chatT: 0, voiceT: 0, voice: 0, msgs: 0, msgT: Date.now(), last: Date.now() }; this.seats.push(s); this.welcome(s); this.chat(0, `${p.name} joined`); return s;
   }
   private welcome(s: Seat) { s.conn.send({ t: 'w', id: s.p.id, token: s.token, code: this.code, room: this.room.info(), k: this.room.k, v: PROTOCOL }); }
   drop(conn: Conn) { const s = this.seats.find((x) => x.conn === conn); if (!s) return; s.p.on = false; s.p.gone = Date.now(); this.room.dirty = true; }
@@ -32,8 +37,9 @@ export class RoomHost {
       case 'p': p.ping = Math.max(0, Math.min(999, Math.round(+m.l || 0))); conn.send({ t: 'q', c: m.c }); break;
       case 'ready': if (R.phase === 'lobby' || R.phase === 'end') { p.ready = !!m.r; R.dirty = true; this.maybeStart(); } break;
       case 'skin': { const k = Math.round(+m.s); if (k >= 0 && k < 4) { p.skin = k; R.dirty = true; } break; }
-      case 'mode': break;
-      case 'set': if (p.host && (R.phase === 'lobby' || R.phase === 'end')) { const mode = R.settings.mode; R.settings = cleanSettings(m.s, R.settings); R.settings.mode = mode; for (const q of R.players) if (!q.bot) q.ready = q.id === p.id ? q.ready : false; R.dirty = true; } break;
+      case 'jet': if (R.phase === 'lobby' || R.phase === 'end') this.look(p, m.j, undefined); break;
+      case 'v': { /* voice chat set-up between the two pilots; the sound itself never passes through here */ if (now - s.voiceT > 5000) { s.voiceT = now; s.voice = 0; } if (++s.voice > 12 || typeof m.d !== 'object' || JSON.stringify(m.d ?? 0).length > 12000) return; for (const o of this.seats) if (o !== s && o.p.on) o.conn.send({ t: 'v', id: p.id, d: m.d }); break; }
+      case 'set': if (p.host && (R.phase === 'lobby' || R.phase === 'end')) { const mode = R.settings.mode; R.settings = cleanSettings(m.s, R.settings); R.settings.mode = mode; void this.ground(); for (const q of R.players) if (!q.bot) q.ready = q.id === p.id ? q.ready : false; R.dirty = true; } break;
       case 'start': if (p.host && R.settings.mode !== 'duel') R.start(); break;
       case 'kick': if (p.host && m.id !== p.id) { const k = this.seats.find((x) => x.p.id === m.id); if (k) this.kickSeat(k, true); } break;
       case 'chat': if (typeof m.m === 'string' && now - s.chatT > 700) { s.chatT = now; const msg = m.m.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 120); if (msg) this.chat(p.id, msg); } break;
@@ -41,7 +47,7 @@ export class RoomHost {
       case 'leave': this.kickSeat(s, false); conn.close(); break;
     }
   }
-  private maybeStart() { const R = this.room; if (R.settings.mode === 'duel' && R.players.length === 2 && R.players.every((q) => q.ready && q.on)) R.start(); }
+  private maybeStart() { const R = this.room; if (R.settings.mode === 'duel' && R.terrain.map === R.settings.map && R.players.length === 2 && R.players.every((q) => q.ready && q.on)) R.start(); }
 
   tick() {
     const R = this.room, now = Date.now(); if (R.phase !== 'lobby') R.tick();
