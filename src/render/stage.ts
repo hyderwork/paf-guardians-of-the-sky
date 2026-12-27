@@ -1,0 +1,63 @@
+import * as THREE from 'three';
+import type { Terrain } from '../../shared/terrain';
+import type { Settings } from '../../shared/protocol';
+import { A, Blit, Sky } from './atmo';
+import { Tex, makeTextures } from './textures';
+import { TerrainView } from './terrain';
+import { PipeQ, Pipeline } from './pipeline';
+import { Scatter, buildBase } from './world';
+import { Particles, Tracers } from './fx';
+import { buildJet } from './jet';
+
+export interface Quality { scale: number; dpr: number; msaa: number; fxaa: boolean; clouds: number; cloudScale: number; grid: number; range: number; oct: number; shadow: number; bloom: boolean; far: number; trees: number; treeR: number; tex: number; particles: number }
+export const PRESETS: Record<string, Quality> = {
+  low: { scale: 0.75, dpr: 1, msaa: 0, fxaa: true, clouds: 20, cloudScale: 0.25, grid: 20, range: 2, oct: 1, shadow: 512, bloom: false, far: 32000, trees: 12, treeR: 1000, tex: 1024, particles: 0.4 },
+  medium: { scale: 1, dpr: 1, msaa: 0, fxaa: true, clouds: 30, cloudScale: 0.34, grid: 28, range: 2.3, oct: 2, shadow: 1024, bloom: true, far: 42000, trees: 70, treeR: 1600, tex: 2048, particles: 0.7 },
+  high: { scale: 1, dpr: 1.25, msaa: 4, fxaa: false, clouds: 44, cloudScale: 0.5, grid: 36, range: 2.6, oct: 2, shadow: 2048, bloom: true, far: 50000, trees: 130, treeR: 2300, tex: 2048, particles: 1 },
+  ultra: { scale: 1, dpr: 1.75, msaa: 4, fxaa: false, clouds: 64, cloudScale: 0.5, grid: 48, range: 3, oct: 2, shadow: 2048, bloom: true, far: 60000, trees: 190, treeR: 3000, tex: 4096, particles: 1.2 },
+  cinematic: { scale: 1, dpr: 2, msaa: 4, fxaa: true, clouds: 96, cloudScale: 0.75, grid: 64, range: 3.4, oct: 2, shadow: 4096, bloom: true, far: 70000, trees: 240, treeR: 3500, tex: 4096, particles: 1.5 },
+};
+const WX = { clear: { cov: 0.3, lo: 4900, hi: 6300, haze: 0.55, gloom: 0, dens: 1 }, scattered: { cov: 0.56, lo: 4500, hi: 6500, haze: 0.8, gloom: 0.05, dens: 1 }, overcast: { cov: 0.74, lo: 4300, hi: 6300, haze: 2, gloom: 0.45, dens: 0.9 }, storm: { cov: 0.88, lo: 3900, hi: 7200, haze: 3.6, gloom: 0.95, dens: 1.25 } };
+
+/** Owns the renderer and everything in the world that is not a specific aircraft. */
+export class Stage {
+  r: THREE.WebGLRenderer; scene = new THREE.Scene(); fx = new THREE.Scene(); cam = new THREE.PerspectiveCamera(60, 1, 1.2, 90000); blit: Blit; sky: Sky; terrain!: TerrainView; pipe!: Pipeline; base = buildBase(); scatter: Scatter | null = null; parts = new Particles(); tracers = new Tracers(); q: Quality = PRESETS.high; tex!: Tex; storm = 0; flash = 0; t = 0; inside: { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null = null; private insLight = new THREE.DirectionalLight(); gpu = '';
+  constructor(canvas: HTMLCanvasElement, public T: Terrain) {
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false }); this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.info.autoReset = false;
+    const e = this.r.getContext().getExtension('WEBGL_debug_renderer_info'); if (e) this.gpu = String(this.r.getContext().getParameter(e.UNMASKED_RENDERER_WEBGL)); this.blit = new Blit(this.r); this.sky = new Sky(this.r, this.blit);
+  }
+  async build(q: Quality, step: (k: number, s: string) => Promise<void>) {
+    this.q = q; await step(0.1, 'Growing clouds'); this.tex = makeTextures(this.r, this.blit, q.tex > 1024); this.pipe = new Pipeline(this.r, this.blit, this.tex);
+    await step(0.35, 'Raising the mountains'); this.terrain = new TerrainView(this.r, this.blit, this.T, this.tex, q); this.scene.add(this.sky.mesh, this.terrain.mesh, this.base.group, this.sky.light, this.sky.light.target); this.fx.add(this.parts.mesh, this.tracers.mesh, this.base.group.getObjectByName('lights')!); const L = this.fx.children[2]; L.position.copy(this.base.group.position);
+    await step(0.6, 'Rolling out the Thunder'); this.silhouette(); this.quality(q); await step(0.8, 'Lighting the sky');
+  }
+  private silhouette() {
+    const j = buildJet(0, Math.min(2048, this.q.tex)), s = new THREE.Scene(); s.add(j.root); s.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff }); s.background = new THREE.Color(0); j.update({ pitch: 0, roll: 0, yaw: 0, gear: 0, flap: 0, brake: 0, ab: 0, eng: 0, canopy: 0, damage: 0, ground: false, speed: 0, missiles: 4, night: 0 }, 1, 0);
+    const c = new THREE.OrthographicCamera(-8.5, 8.5, 8.5, -8.5, 1, 40); c.position.set(0, 20, 0); c.up.set(0, 0, -1); c.lookAt(0, 0, 0); const rt = new THREE.WebGLRenderTarget(256, 256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.r.autoClear = true; this.r.setRenderTarget(rt); this.r.render(s, c); this.r.setRenderTarget(null); rt.texture.flipY = false; this.terrain.mat.uniforms.uSil.value = rt.texture;
+  }
+  quality(q: Quality) {
+    this.q = q; A.uFar.value = q.far; this.terrain.setQuality(q); this.sky.light.shadow.mapSize.set(q.shadow, q.shadow); this.sky.light.shadow.map?.dispose(); this.sky.light.shadow.map = null as any;
+    if (this.scatter) { this.scene.remove(this.scatter.group); this.scatter.group.traverse((o: any) => o.isInstancedMesh && o.dispose()); } this.scatter = q.trees ? new Scatter(this.T, q.treeR, q.trees) : null; if (this.scatter) this.scene.add(this.scatter.group); this.resize();
+  }
+  resize(w = innerWidth, h = innerHeight) { const d = Math.min(this.q.dpr, devicePixelRatio || 1); this.r.setPixelRatio(d); this.r.setSize(w, h, false); const pq: PipeQ = { msaa: this.q.msaa, cloudScale: this.q.cloudScale, cloudSteps: this.q.clouds, bloom: this.q.bloom, fxaa: this.q.fxaa || this.q.scale !== 1, scale: this.q.scale }; this.pipe.setup(Math.round(w * d), Math.round(h * d), pq); this.cam.aspect = w / h; if (this.inside) { this.inside.cam.aspect = w / h; } }
+  env(s: Pick<Settings, 'time' | 'weather'>) {
+    const w = WX[s.weather]; A.uCloud.value.set(w.lo, w.hi, w.cov, 0); this.storm = s.weather === 'storm' ? 1 : 0; this.pipe.cloudM.uniforms.uDens.value = w.dens; this.sky.set(s.time, w.haze, w.gloom); this.terrain.bakeShadow(); this.terrain.mat.uniforms.uRain.value = this.storm; this.scene.environment = this.sky.env; if (this.inside) this.inside.scene.environment = this.sky.env; const dark = 1 - THREE.MathUtils.smoothstep(this.sky.sunEl, 0.03, 0.3); this.base.setNight(Math.max(dark, w.gloom * 0.5)); this.pipe.cut();
+  }
+  setInside(s: THREE.Scene, c: THREE.PerspectiveCamera) { this.inside = { scene: s, cam: c }; s.environment = this.sky.env; s.add(this.insLight, this.insLight.target); const L = this.insLight; L.castShadow = this.q.shadow >= 1024; L.shadow.mapSize.set(1024, 1024); const sc = L.shadow.camera; sc.left = sc.bottom = -1.5; sc.right = sc.top = 1.5; sc.near = 1; sc.far = 30; L.shadow.bias = -0.002; L.shadow.normalBias = 0.004; c.aspect = this.cam.aspect; }
+  /** own-aircraft shadow frustum follows this point */
+  focus(p: THREE.Vector3) { const l = this.sky.light; l.position.copy(p).addScaledVector(A.uSun.value, 40); l.target.position.copy(p); }
+  planeShadow(i: 0 | 1, m: THREE.Matrix4 | null) { const u = this.terrain.mat.uniforms; if (i) u.uPlOn.value.y = m ? 1 : 0; else u.uPlOn.value.x = m ? 1 : 0; if (m) { const t = new THREE.Matrix4().makeTranslation(this.cam.position); (u.uPl.value as THREE.Matrix4[])[i].copy(m).invert().multiply(t); } }
+  frame(dt: number, useInside: boolean) {
+    this.t += dt; A.uTime.value = this.t % 3600; A.uWind.value.set(this.t * 9, this.t * 5); this.cam.updateMatrixWorld(); this.cam.updateProjectionMatrix(); this.sky.update(this.cam); this.terrain.update(this.cam); this.scatter?.update(this.cam.position.x, this.cam.position.y, this.cam.position.z, 6);
+    if (this.storm) { if (Math.random() < dt * 0.16) this.flash = 1; this.flash *= Math.exp(-dt * 7); }
+    const px = (this.fx.children.find((o) => (o as THREE.Points).isPoints) as THREE.Points).material as THREE.ShaderMaterial; px.uniforms.uPx.value = this.pipe.h / 900; this.parts.update(this.t);
+    let ins = null; if (useInside && this.inside) { this.inside.cam.updateProjectionMatrix(); this.inside.cam.updateMatrixWorld(); this.insLight.color.copy(this.sky.light.color); this.insLight.intensity = this.sky.light.intensity; ins = this.inside; }
+    this.pipe.finalM.uniforms.uExp.value = this.sky.exposure * (1 + this.flash * 1.6 * Math.random()); this.pipe.finalM.uniforms.uRain.value = this.storm * (useInside ? 1 : 0.5); this.r.info.reset(); this.pipe.render(this.scene, this.cam, this.fx, ins); this.scatter?.flush();
+  }
+  insideSun(center: THREE.Vector3) { this.insLight.position.copy(center).addScaledVector(A.uSun.value, 12); this.insLight.target.position.copy(center); }
+}
+export async function loadTerrain(url: string, prog: (k: number) => void): Promise<Terrain> {
+  const { Terrain } = await import('../../shared/terrain'); const r = await fetch(url); if (!r.ok) throw new Error('Terrain download failed (' + r.status + ')'); const total = +(r.headers.get('content-length') || 0), rd = r.body!.getReader(), parts: Uint8Array[] = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; prog(total ? Math.min(1, got / total) : 0.5); }
+  let raw = new Uint8Array(got), o = 0; for (const p of parts) { raw.set(p, o); o += p.length; } // hosts may already have unpacked the gzip for us
+  if (raw[0] === 0x1f && raw[1] === 0x8b) raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); return Terrain.decode(raw);
+}

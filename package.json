@@ -1,0 +1,31 @@
+{
+  "name": "paf-guardians-of-the-sky",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "bake": "node scripts/bake-terrain.mjs",
+    "dev": "npm run bake && concurrently -k \"tsx watch server/standalone.ts\" \"vite\"",
+    "build": "npm run bake && tsc --noEmit && vite build",
+    "server": "npm run bake && tsx server/standalone.ts",
+    "test": "npm run bake && tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "peerjs": "1.5.5",
+    "three": "0.180.0",
+    "ws": "8.18.3"
+  },
+  "devDependencies": {
+    "@fontsource/saira-semi-condensed": "5.2.7",
+    "@types/node": "22.18.0",
+    "@types/three": "0.180.0",
+    "@types/ws": "8.18.1",
+    "concurrently": "9.2.1",
+    "tsx": "4.20.5",
+    "typescript": "5.9.2",
+    "vite": "7.1.5"
+  }
+}

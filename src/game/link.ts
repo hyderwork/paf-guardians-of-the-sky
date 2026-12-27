@@ -1,0 +1,67 @@
+import { RoomHost, Conn } from '../../shared/host';
+import { CODE_RE, Settings } from '../../shared/protocol';
+import type { Terrain } from '../../shared/terrain';
+
+export type Via = 'local' | 'server' | 'peer';
+export interface Link { via: Via; code: string; send(m: any): void; close(): void; onmsg: (m: any) => void; onstate: (s: 'open' | 'retry' | 'lost', why?: string) => void }
+export class LinkError extends Error { constructor(public code: string) { super(code); } }
+
+/** Messages that arrive before the game attaches its handler are held, not lost. */
+function buffered(l: Link): Link { let fn: ((m: any) => void) | null = null; const q: any[] = []; Object.defineProperty(l, 'onmsg', { get: () => (m: any) => (fn ? fn(m) : void q.push(m)), set: (f) => { fn = f; while (q.length) f(q.shift()); } }); return l; }
+
+const WS_URL: string = (import.meta as any).env?.VITE_WS_URL || new URL('api/ws', location.href).href.replace(/^http/, 'ws').replace(/[?#].*$/, '');
+let serverOk: Promise<boolean> | null = null;
+/** Is a real game server deployed next to this page? (GitHub Pages, for example, has none.) */
+const FORCE_P2P = new URLSearchParams(location.search).has('p2p');
+export const hasServer = () => FORCE_P2P ? Promise.resolve(false) : (serverOk ??= (async () => { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000), r = await fetch(WS_URL.replace(/^ws/, 'http'), { signal: c.signal, cache: 'no-store' }); clearTimeout(t); return !!(await r.json()).ok; } catch { return false; } })());
+
+/** Fixed-rate loop that keeps ticking when the tab is hidden (worker timers are not throttled). */
+export function ticker(hz: number, fn: () => void): () => void {
+  let w: Worker | null = null, id: any = 0, next = performance.now(); const step = () => { const now = performance.now(); let n = 0; while (next <= now && n++ < 6) { fn(); next += 1000 / hz; } if (n >= 6) next = now; };
+  try { w = new Worker(URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${1000 / hz / 2})`], { type: 'text/javascript' }))); w.onmessage = step; } catch { id = setInterval(step, 1000 / hz / 2); } return () => { w?.terminate(); clearInterval(id); };
+}
+
+/** Solo and free flight: the same room code runs inside the page. */
+export function localLink(terrain: Terrain, name: string, s: Partial<Settings>, bot?: string): Link {
+  const h = new RoomHost('LOCAL0', terrain, s); let stop = () => {}; const c: Conn = { send: (o) => queueMicrotask(() => l.onmsg(o)), close: () => {} }; const l: Link = buffered({ via: 'local', code: '', send: (m) => h.message(c, m), close: () => stop(), onmsg: () => {}, onstate: () => {} });
+  setTimeout(() => { h.join(c, name); if (bot) h.room.addPlayer(bot, true); h.message(c, { t: 'start' }); stop = ticker(30, () => h.tick()); }, 0); (l as any).host = h; return l;
+}
+
+const keep = (code: string, tok?: string): string | undefined => { try { if (tok) sessionStorage.setItem('paf-seat-' + code, tok); return sessionStorage.getItem('paf-seat-' + code) ?? undefined; } catch { return tok; } }; // survives a page reload
+const visible = () => document.visibilityState === 'visible';
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function openWs(first: any): Promise<{ ws: WebSocket; welcome: any }> {
+  return new Promise((res, rej) => { const ws = new WebSocket(WS_URL), t = setTimeout(() => { ws.close(); rej(new LinkError('TIMEOUT')); }, 9000); ws.onopen = () => ws.send(JSON.stringify(first)); ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'w') { clearTimeout(t); res({ ws, welcome: m }); } else if (m.t === 'err') { clearTimeout(t); ws.close(); rej(new LinkError(m.code)); } }; ws.onerror = ws.onclose = () => { clearTimeout(t); rej(new LinkError('NETWORK')); }; });
+}
+/** Server room. Vercel ends a socket after 5 minutes, so we hand over to a fresh one before that, and retry after any drop. */
+export async function serverLink(name: string, make: { create?: Partial<Settings>; join?: string }): Promise<Link> {
+  let first = make.create ? { t: 'create', s: make.create, name } : ({ t: 'join', code: make.join, name, token: keep(make.join!) } as any), got: any = null; // a room lives on one server instance; a few fresh sockets find it
+  for (let i = 0; ; i++) { try { got = await openWs(first); break; } catch (e) { const c = (e as LinkError).code; if (c === 'FULL' || c === 'BUSY' || i >= (make.join ? 5 : 1)) throw e; await wait(250 + i * 250); } }
+  keep(got.welcome.code, got.welcome.token); let ws: WebSocket = got.ws, tok = got.welcome.token, dead = false, timer: any = 0; const l: Link = buffered({ via: 'server', code: got.welcome.code, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => { dead = true; clearTimeout(timer); try { if (ws.readyState === 1) ws.send('{"t":"leave"}'); } catch {} setTimeout(() => ws.close(), 60); }, onmsg: () => {}, onstate: () => {} });
+  const again = () => openWs({ t: 'join', code: l.code, name, token: tok });
+  const attach = (w: WebSocket) => { ws = w; w.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'w') { tok = m.token; keep(l.code, tok); } l.onmsg(m); }; w.onerror = null; w.onclose = () => { if (dead || w !== ws) return; void recover(); }; clearTimeout(timer); timer = setTimeout(() => void handover(), 255e3); };
+  const handover = async () => { for (let i = 0; i < 4 && !dead; i++) try { const n = await again(); const old = ws; attach(n.ws); old.onclose = null; old.close(); l.onmsg(n.welcome); return; } catch { await wait(600); } };
+  const recover = async () => { clearTimeout(timer); l.onstate('retry'); let t0 = Date.now(), d = 300; while (!dead && Date.now() - t0 < 30000) { if (!visible()) { await wait(500); t0 = Date.now(); continue; } try { const n = await again(); attach(n.ws); l.onmsg(n.welcome); l.onstate('open'); return; } catch (e) { if ((e as LinkError).code === 'FULL') break; await wait(d); d = Math.min(d * 1.6, 3000); } } if (!dead) l.onstate('lost', 'NETWORK'); };
+  attach(ws); queueMicrotask(() => l.onmsg(got.welcome)); return l;
+}
+
+// ---- peer rooms: the creator's browser is the authoritative host, friends connect over WebRTC ----
+const PID = (c: string) => 'paf-gots-v1-' + c.toLowerCase(), ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
+const BROKER = (() => { const v: string = new URLSearchParams(location.search).get('broker') || (import.meta as any).env?.VITE_PEER_HOST || ''; if (!v) return {}; const u = new URL(v); return { host: u.hostname, port: +(u.port || (u.protocol === 'https:' ? 443 : 80)), path: u.pathname, secure: u.protocol === 'https:' }; })(); // optional self-hosted PeerServer
+async function peer(id?: string): Promise<any> { const { Peer } = await import('peerjs'); return new Promise((res, rej) => { const p = id ? new Peer(id, { config: ICE, debug: 0, ...BROKER }) : new Peer({ config: ICE, debug: 0, ...BROKER } as any), t = setTimeout(() => { p.destroy(); rej(new LinkError('NETWORK')); }, 12000); p.on('open', () => { clearTimeout(t); res(p); }); p.on('error', (e: any) => { clearTimeout(t); rej(new LinkError(e.type === 'unavailable-id' ? 'TAKEN' : 'NETWORK')); }); }); }
+export async function peerHost(terrain: Terrain, name: string, s: Partial<Settings>): Promise<Link> {
+  let p: any, code = ''; for (let i = 0; ; i++) { code = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); try { p = await peer(PID(code)); break; } catch (e) { if ((e as LinkError).code !== 'TAKEN' || i > 3) throw e; } }
+  const h = new RoomHost(code, terrain, s), me: Conn = { send: (o) => queueMicrotask(() => l.onmsg(o)), close: () => {} }; let stop = () => {}; const l: Link = buffered({ via: 'peer', code, send: (m) => h.message(me, m), close: () => { stop(); for (const q of h.seats) if (q.conn !== me) q.conn.send({ t: 'err', code: 'HOSTLEFT' }); setTimeout(() => p.destroy(), 200); }, onmsg: () => {}, onstate: () => {} });
+  p.on('connection', (dc: any) => { let ok = false; const c: Conn = { send: (o) => { if (dc.open && (dc.dataChannel?.bufferedAmount ?? 0) < 131072) dc.send(o); }, close: () => setTimeout(() => dc.close(), 80) }; dc.on('data', (m: any) => { if (ok) h.message(c, m); else if (m?.t === 'join') { const r = h.join(c, m.name, m.token); if (typeof r === 'string') c.send({ t: 'err', code: r }); else ok = true; } }); dc.on('close', () => h.drop(c)); dc.on('error', () => h.drop(c)); });
+  p.on('disconnected', () => { if (!p.destroyed) p.reconnect(); }); p.on('error', () => {}); queueMicrotask(() => { h.join(me, name); stop = ticker(30, () => h.tick()); }); return l;
+}
+export async function peerJoin(code: string, name: string): Promise<Link> {
+  if (!CODE_RE.test(code)) throw new LinkError('NOROOM'); const p = await peer(); let dc: any, tok: string | undefined = keep(code), dead = false, up = false;
+  const l: Link = buffered({ via: 'peer', code, send: (m) => { if (dc?.open) dc.send(m); }, close: () => { dead = true; if (dc?.open) dc.send({ t: 'leave' }); setTimeout(() => p.destroy(), 150); }, onmsg: () => {}, onstate: () => {} });
+  const dial = () => new Promise<any>((res, rej) => { const c = p.connect(PID(code), { reliable: false, serialization: 'json' }), t = setTimeout(() => { c.close(); rej(new LinkError('TIMEOUT')); }, 14000), bad = (e: any) => { if (e.type === 'peer-unavailable') { clearTimeout(t); rej(new LinkError('NOROOM')); } }; p.on('error', bad); c.on('open', () => c.send({ t: 'join', name, token: tok })); c.on('data', (m: any) => { if (m.t === 'w') { tok = m.token; keep(code, tok); if (dc !== c) { clearTimeout(t); dc = c; res(m); if (!up) return; } } else if (m.t === 'err' && dc !== c) { clearTimeout(t); rej(new LinkError(m.code)); return; } if (dc === c && up) l.onmsg(m); }); c.on('close', () => { if (dc === c && !dead && up) void redo(); }); c.peerConnection?.addEventListener('iceconnectionstatechange', () => { if (c.peerConnection.iceConnectionState === 'failed') c.close(); }); });
+  const redo = async () => { l.onstate('retry'); const t0 = Date.now(); while (!dead && Date.now() - t0 < 24000) { try { if (p.disconnected && !p.destroyed) p.reconnect(); await dial(); l.onstate('open'); return; } catch (e) { if ((e as LinkError).code === 'NOROOM') break; await wait(800); } } if (!dead) l.onstate('lost', 'HOSTLEFT'); };
+  try { const w = await dial(); queueMicrotask(() => { up = true; l.onmsg(w); }); return l; } catch (e) { p.destroy(); throw e; }
+}
+export async function createOnline(terrain: Terrain, name: string, s: Partial<Settings>): Promise<Link> { if (await hasServer()) try { return await serverLink(name, { create: s }); } catch (e) { console.warn('server room failed, using a peer room', e); } return peerHost(terrain, name, s); }
+export async function joinOnline(code: string, name: string): Promise<Link> { code = code.trim().toUpperCase(); if (!CODE_RE.test(code)) throw new LinkError('BADCODE'); if (await hasServer()) try { return await serverLink(name, { join: code }); } catch (e) { if ((e as LinkError).code !== 'NOROOM') throw e; } return peerJoin(code, name); }

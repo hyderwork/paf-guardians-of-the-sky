@@ -1,0 +1,157 @@
+// Simulation-inspired flight model. All numbers are fictional and tuned for play, not real aircraft data.
+import { V3, Q4, clamp, cross, dot, len, mad, norm, qaxis, qmul, qnorm, rot, smooth, unrot, lerp } from './math.js';
+import type { Terrain } from './terrain.js';
+
+export const DT = 1 / 60;
+const G = 9.81;
+
+export const enum F { AB = 1, BRAKE = 2, FIRE = 4, MISSILE = 8, FLARE = 16, GEAR = 32, FLAPS = 64, EJECT = 128, NEXT = 256 }
+export type Mode = 0 | 1 | 2 | 3; // beginner, arcade, realistic, expert
+export interface Input { seq: number; p: number; r: number; y: number; t: number; f: number; m: Mode } // sticks -100..100, throttle 0..100
+
+export const MODES = [
+  { name: 'Beginner', k: 0.075, g: 7, rate: 0.85, level: 1, alphaMax: 0.33, guard: 1, bleed: 0 },
+  { name: 'Arcade', k: 0.09, g: 9, rate: 1, level: 0, alphaMax: 0.37, guard: 0, bleed: 0.2 },
+  { name: 'Realistic', k: 0.13, g: 9, rate: 0.92, level: 0, alphaMax: 0.41, guard: 0, bleed: 0.75 },
+  { name: 'Expert', k: 0.14, g: 9.5, rate: 0.92, level: 0, alphaMax: 9, guard: 0, bleed: 1 },
+] as const;
+
+const SPEC = { m: 9400, S: 25, cla: 4.05, cd0: 0.0205, dry: 56000, wet: 98000, fuel: 2300 };
+export const GEAR_H = 1.92; // centre height above ground with the wheels loaded
+
+export interface Plane {
+  p: V3; q: Q4; v: V3; w: V3;
+  thr: number; eng: number; ab: number; gear: number; flap: number; brk: number;
+  fuel: number; hp: number; ground: boolean; dead: boolean; eject: boolean;
+  // derived, not needed for prediction
+  g: number; aoa: number; beta: number; mach: number; buffet: number;
+}
+export const newPlane = (p: V3, q: Q4, speed: number, gear = false): Plane => ({
+  p: [...p], q: [...q], v: rot(q, [0, 0, -speed]), w: [0, 0, 0], thr: speed > 1 ? 0.75 : 0, eng: speed > 1 ? 0.75 : 0.02, ab: 0, gear: gear ? 1 : 0, flap: 0, brk: 0,
+  fuel: SPEC.fuel, hp: 100, ground: speed < 1, dead: false, eject: false, g: 1, aoa: 0, beta: 0, mach: 0, buffet: 0,
+});
+export const airDensity = (y: number) => 1.225 * Math.exp(-Math.max(0, y) / 8800);
+export const soundSpeed = (y: number) => 340 - 0.004 * clamp(y, 0, 11000);
+
+export function liftCurve(a: number): [number, number] {
+  const s = smooth(0.38, 0.6, Math.abs(a));
+  return [(1 - s) * SPEC.cla * clamp(a, -0.42, 0.42) + s * 1.05 * Math.sin(2 * a), s];
+}
+
+export type Impact = null | { kind: 'crash' | 'touch' | 'belly'; vs: number };
+
+/** Advance one fixed step. Must stay deterministic: client prediction and server run exactly this. */
+export function step(s: Plane, inp: Input, terrain: Terrain, turb = 0): Impact {
+  const M = MODES[inp.m] ?? MODES[1], dt = DT, f = inp.f;
+  let sp = inp.p / 100, sr = inp.r / 100; const sy = inp.y / 100;
+
+  // systems
+  s.thr = inp.t / 100;
+  const run = s.fuel > 0 && !s.eject ? 1 : 0, health = 0.55 + 0.45 * clamp(s.hp / 60, 0, 1);
+  s.eng += (s.thr * run - s.eng) * dt * (s.thr > s.eng ? 0.9 : 1.3);
+  const wantAb = f & F.AB && s.eng > 0.72 && run ? 1 : 0;
+  s.ab += clamp(wantAb - s.ab, -dt * 2.6, dt * 1.7);
+  s.gear += clamp((f & F.GEAR || s.ground ? 1 : 0) - s.gear, -dt / 3, dt / 3);
+  s.flap += clamp((f & F.FLAPS ? 1 : 0) - s.flap, -dt / 1.6, dt / 1.6);
+  s.brk += clamp((f & F.BRAKE ? 1 : 0) - s.brk, -dt * 2.5, dt * 2.5);
+  s.fuel = Math.max(0, s.fuel - dt * run * (0.12 + 0.75 * s.eng + 1.5 * s.ab));
+
+  // air data
+  const V = len(s.v), rho = airDensity(s.p[1]), qd = 0.5 * rho * V * V, vb = unrot(s.q, s.v);
+  const fwd = Math.max(1, -vb[2]), alpha = V > 5 ? Math.atan2(-vb[1], fwd) : 0, beta = V > 5 ? Math.atan2(vb[0], fwd) : 0;
+  s.mach = V / soundSpeed(s.p[1]); s.aoa = alpha; s.beta = beta;
+  const auth = clamp(qd / 7000, 0, 1), Fw = rot(s.q, [0, 0, -1]), Up = rot(s.q, [0, 1, 0]), Rt = rot(s.q, [1, 0, 0]);
+
+  // fly-by-wire style rate commands
+  const bank = Math.atan2(-Rt[1], Up[1]);
+  if (M.guard && !s.ground) { // beginner ground-proximity help
+    const t = 3.2, gh = Math.max(terrain.height(s.p[0] + s.v[0] * t, s.p[2] + s.v[2] * t), terrain.height(s.p[0] + s.v[0] * t * 0.5, s.p[2] + s.v[2] * t * 0.5));
+    const danger = smooth(260, 40, s.p[1] + s.v[1] * t - gh) * (s.gear > 0.5 ? 0 : 1);
+    if (danger > 0) { sr = lerp(sr, clamp(-bank * 1.6, -1, 1), danger); sp = lerp(sp, Math.abs(bank) < 1.2 ? 1 : 0.1, danger); }
+  }
+  const gRate = (M.g * G) / Math.max(V, 60);
+  let pr = sp > 0 ? sp * Math.min(0.62 * M.rate, gRate) : sp * Math.min(0.34, gRate * 0.4);
+  if (alpha > M.alphaMax * 0.72 && pr > 0) pr *= smooth(M.alphaMax, M.alphaMax * 0.72, alpha);
+  if (alpha < -0.16 && pr < 0) pr *= smooth(-0.24, -0.16, alpha);
+  let rr = sr * 3.7 * M.rate * (1 - 0.55 * smooth(0.15, 0.4, alpha));
+  if (M.level && Math.abs(sr) < 0.05 && Math.abs(bank) < 1.4) rr -= clamp(bank * 0.7, -0.5, 0.5);
+  let yr = sy * 0.42;
+  const [cl0, st] = liftCurve(alpha + s.flap * 0.075);
+  yr += beta * 2.4 * auth; // weathercock
+  pr -= st * 0.55 * Math.sign(alpha); // nose drops when stalled
+  s.buffet = st;
+  const a1 = clamp(auth * 1.25, 0.03, 1);
+  s.w[0] += (pr * a1 - s.w[0]) * dt * 5.2 * lerp(0.25, 1, auth);
+  s.w[2] += (-rr * a1 - s.w[2]) * dt * 6.5 * lerp(0.2, 1, auth);
+  s.w[1] += (-yr * a1 - s.w[1]) * dt * 3.2 * lerp(0.25, 1, auth);
+  if (!s.ground) s.w[0] -= st * Math.sin(alpha) * dt * 2.4; // deep stall always recovers nose-low
+  if (st > 0.3 && !s.ground) s.w[2] += Math.sin(s.p[0] * 0.021 + s.p[2] * 0.017) * st * dt * 2.2; // wing drop
+
+  // forces
+  const ma = s.mach, wave = 0.03 * smooth(0.88, 1.08, ma) - 0.011 * smooth(1.1, 1.7, ma);
+  const cd = SPEC.cd0 + wave + M.k * cl0 * cl0 * lerp(0.62, 1, M.bleed) + st * 1.1 * Math.sin(alpha) ** 2 + 0.03 * s.gear + 0.05 * s.flap + 0.075 * s.brk;
+  const vh: V3 = V > 1 ? [s.v[0] / V, s.v[1] / V, s.v[2] / V] : Fw, Ld = norm(cross(Rt, vh)), lift = qd * SPEC.S * cl0;
+  const lapse = Math.pow(rho / 1.225, 0.62) * (1 + 0.28 * Math.min(ma, 1.6)) * (1 - 0.65 * smooth(1.55, 2.1, ma));
+  const thrust = (SPEC.dry * s.eng * s.eng * (1.6 - 0.6 * s.eng) + (SPEC.wet - SPEC.dry) * s.ab) * lapse * health * run;
+  let ax: V3 = [0, -G, 0];
+  ax = mad(ax, Fw, thrust / SPEC.m);
+  ax = mad(ax, vh, (-qd * SPEC.S * cd) / SPEC.m);
+  ax = mad(ax, Ld, lift / SPEC.m);
+  ax = mad(ax, Rt, (-qd * SPEC.S * 1.1 * beta) / SPEC.m);
+  if (turb > 0 && !s.ground) {
+    const t = s.p[0] * 0.013 + s.p[2] * 0.011, amp = turb * auth;
+    ax = mad(ax, Up, amp * (Math.sin(t * 1.7) + Math.sin(t * 4.1 + 1.3) * 0.6 + Math.sin(s.p[1] * 0.05)) * 1.8);
+    s.w[2] += amp * Math.sin(t * 2.9 + 0.7) * dt * 0.7;
+  }
+  s.g += ((dot(ax, Up) + G * Up[1]) / G - s.g) * 0.2;
+
+  // integrate
+  s.v = mad(s.v, ax, dt); s.p = mad(s.p, s.v, dt);
+  s.q = qnorm(qmul(s.q, qnorm([s.w[0] * dt * 0.5, s.w[1] * dt * 0.5, s.w[2] * dt * 0.5, 1])));
+
+  // ground
+  const gy = terrain.height(s.p[0], s.p[2]), wheel = lerp(1.05, GEAR_H, s.gear), clr = s.p[1] - gy;
+  if (clr > wheel + 0.05) {
+    s.ground = false;
+    for (const pt of [[0, 0.2, -6.4], [4.4, 0, 1.6], [-4.4, 0, 1.6]] as V3[]) { // nose and wing tips
+      const w = rot(s.q, pt); if (s.p[1] + w[1] < terrain.height(s.p[0] + w[0], s.p[2] + w[2])) return { kind: 'crash', vs: s.v[1] };
+    }
+    return null;
+  }
+  const d = 6, nx = (terrain.height(s.p[0] - d, s.p[2]) - terrain.height(s.p[0] + d, s.p[2])) / (2 * d), nz = (terrain.height(s.p[0], s.p[2] - d) - terrain.height(s.p[0], s.p[2] + d)) / (2 * d);
+  const N = norm([nx, 1, nz]), sink = -dot(s.v, N), first = !s.ground, wet = terrain.raw(s.p[0], s.p[2]) < terrain.water;
+  const okAtt = Up[1] > 0.82 && N[1] > 0.96 && !wet;
+  if (first && (!okAtt || sink > (s.gear > 0.9 ? 9 : 4.5) || (s.gear <= 0.9 && V > 120))) return { kind: 'crash', vs: -sink };
+  if (!okAtt) return { kind: 'crash', vs: -sink };
+  s.p[1] = Math.max(s.p[1], gy + wheel); s.ground = true;
+  const vn = dot(s.v, N); if (vn < 0) s.v = mad(s.v, N, -vn);
+  // steer, grip, roll
+  const fF = norm(mad(Fw, N, -dot(Fw, N))), fR = norm(cross(fF, N)), vf = dot(s.v, fF), vr = dot(s.v, fR), load = clamp(1 - lift / (SPEC.m * G), 0, 1);
+  const wheels = s.gear > 0.9, mu = wheels ? 0.018 + 0.42 * s.brk + (s.thr < 0.02 && vf < 3 ? 0.2 : 0) : 0.45;
+  s.v = mad(s.v, fR, -vr * clamp(dt * 9 * load, 0, 1));
+  s.v = mad(s.v, fF, -Math.sign(vf) * Math.min(Math.abs(vf), mu * G * load * dt));
+  s.w[1] += (-sy * clamp(vf / 12, 0, 1) * lerp(0.55, 0.06, clamp(vf / 90, 0, 1)) - s.w[1]) * dt * 6;
+  s.w[2] *= 1 - clamp(dt * 12, 0, 1);
+  // settle attitude onto the wheels, allow rotation for take-off
+  const pitch = dot(Fw, N), rollE = dot(Rt, N), canRotate = V > 62 && sp > 0.1;
+  if (!canRotate && pitch > 0) s.w[0] += (-pitch * 1.5 - s.w[0]) * dt * 4;
+  if (pitch < 0) s.w[0] = Math.max(s.w[0], -pitch * 4);
+  if (pitch > 0.24) s.w[0] = Math.min(s.w[0], 0);
+  s.q = qnorm(qmul(s.q, qaxis([0, 0, 1], -rollE * dt * 5)));
+  if (first) return { kind: wheels ? 'touch' : 'belly', vs: -sink };
+  return null;
+}
+
+export const packPlane = (s: Plane): number[] => {
+  const r = (x: number, k: number) => Math.round(x * k) / k;
+  return [r(s.p[0], 1e3), r(s.p[1], 1e3), r(s.p[2], 1e3), r(s.q[0], 1e6), r(s.q[1], 1e6), r(s.q[2], 1e6), r(s.q[3], 1e6), r(s.v[0], 1e3), r(s.v[1], 1e3), r(s.v[2], 1e3),
+    r(s.w[0], 1e4), r(s.w[1], 1e4), r(s.w[2], 1e4), r(s.thr, 100), r(s.eng, 1e3), r(s.ab, 1e3), r(s.gear, 1e3), r(s.flap, 1e3), r(s.brk, 1e3), r(s.fuel, 10), r(s.hp, 10),
+    (s.ground ? 1 : 0) | (s.dead ? 2 : 0) | (s.eject ? 4 : 0), r(s.g, 100), r(s.aoa, 1e3)];
+};
+export function unpackPlane(a: number[], s: Plane = newPlane([0, 0, 0], [0, 0, 0, 1], 0)): Plane {
+  s.p = [a[0], a[1], a[2]]; s.q = qnorm([a[3], a[4], a[5], a[6]]); s.v = [a[7], a[8], a[9]]; s.w = [a[10], a[11], a[12]];
+  s.thr = a[13]; s.eng = a[14]; s.ab = a[15]; s.gear = a[16]; s.flap = a[17]; s.brk = a[18]; s.fuel = a[19]; s.hp = a[20];
+  s.ground = !!(a[21] & 1); s.dead = !!(a[21] & 2); s.eject = !!(a[21] & 4); s.g = a[22]; s.aoa = a[23];
+  return s;
+}
+export const clonePlane = (s: Plane): Plane => ({ ...s, p: [...s.p], q: [...s.q], v: [...s.v], w: [...s.w] });

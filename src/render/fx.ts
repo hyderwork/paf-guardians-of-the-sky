@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import { A, SKY_GLSL } from './atmo';
+
+const CAP = 5000;
+/** kind: 0 smoke, 1 fire, 2 spark, 3 vapour, 4 flash, 5 dust */
+export class Particles {
+  mesh: THREE.Mesh; private g: THREE.InstancedBufferGeometry; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private c: THREE.InstancedBufferAttribute; private i = 0; private lo = CAP; private hi = 0; private o = new THREE.Vector3();
+  constructor() {
+    const g = (this.g = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const mk = () => { const x = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); x.setUsage(THREE.DynamicDrawUsage); return x; }; this.a = mk(); this.b = mk(); this.c = mk(); for (let i = 0; i < CAP; i++) this.b.setW(i, -1e6); g.setAttribute('iA', this.a); g.setAttribute('iB', this.b); g.setAttribute('iC', this.c); g.instanceCount = CAP;
+    const m = new THREE.ShaderMaterial({
+      uniforms: { ...A, uO: { value: this.o }, uPT: { value: 0 } }, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: `attribute vec4 iA,iB,iC; uniform vec3 uO; uniform float uPT; varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR;
+        void main(){ float age=uPT-iB.w, life=iC.x, l=age/life; if(l<0.||l>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; } float drag=1.6; vec3 p=iA.xyz-uO+iB.xyz*(1.-exp(-age*drag))/drag; if(iC.w>1.5&&iC.w<2.5) p.y-=4.9*age*age; else if(iC.w<.5) p.y+=age*1.2;
+          float s=mix(iC.y,iC.z,1.-pow(1.-l,2.2)); float r=iA.w*6.283+age*(iA.w-.5)*.9; vec2 q=mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy; vec4 v=viewMatrix*vec4(p+uO,1.); v.xy+=q*s; gl_Position=projectionMatrix*v; vQ=position.xy; vL=l; vK=iC.w; vS=iA.w*37.; vWR=p+uO-cameraPosition; }`,
+      fragmentShader: `${SKY_GLSL} varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR;
+        float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+        void main(){ float r=length(vQ); if(r>1.) discard; float f=n(vQ*1.7+vS)*.55+n(vQ*3.9+vS*2.)*.3+n(vQ*8.+vS)*.15; float a=smoothstep(1.,.15,r+(.5-f)*.95); vec3 c; float al;
+          vec3 lit=(uAmbUp*.55+uAmbDn*.25+uSunCol*(.28+.35*f))/PI;
+          if(vK<.5){ al=a*(1.-vL)*.62*smoothstep(0.,.04,vL); c=mix(vec3(.09),vec3(.34),vL*.7+f*.2)*lit*3.; }
+          else if(vK<1.5){ float t=1.-vL; al=a*smoothstep(0.,.3,t); c=mix(vec3(.05,.045,.04)*lit*3., mix(vec3(22.,3.2,.4),vec3(60.,30.,9.),pow(max(f+t-.75,0.)*1.7,1.6)), smoothstep(.25,.8,t*(.55+f*.8))); }
+          else if(vK<2.5){ al=0.; c=vec3(60.,26.,8.)*pow(1.-r,2.)*(1.-vL)*2.; gl_FragColor=vec4(c,0.); return; }
+          else if(vK<3.5){ al=a*(1.-vL)*.34*smoothstep(0.,.05,vL); c=lit*2.9; }
+          else if(vK<4.5){ float e=pow(1.-r,2.5)*(1.-vL); gl_FragColor=vec4(vec3(110.,70.,34.)*e,0.); return; }
+          else { al=a*(1.-vL)*.4; c=vec3(.32,.27,.2)*lit*3.; }
+          c=atmo(c,vWR); gl_FragColor=vec4(c*al,al); }`,
+    }); this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
+  }
+  t = 0;
+  add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number) {
+    const i = this.i; this.i = (i + 1) % CAP; const o = this.o; void o; this.a.setXYZW(i, x, y, z, Math.random()); this.b.setXYZW(i, vx, vy, vz, this.t); this.c.setXYZW(i, life, s0, s1, kind); this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i + 1);
+  }
+  update(t: number) { this.t = t; (this.mesh.material as THREE.ShaderMaterial).uniforms.uPT.value = t; if (this.hi > this.lo) { for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(this.lo * 4, (this.hi - this.lo) * 4); a.needsUpdate = true; } this.lo = CAP; this.hi = 0; } }
+  burst(p: number[], v: number[], big: number) {
+    const R = () => Math.random() * 2 - 1; this.add(4, p[0], p[1], p[2], v[0], v[1], v[2], 0.22, 26 * big, 40 * big);
+    for (let i = 0; i < 22 * big; i++) this.add(1, p[0] + R() * 3, p[1] + R() * 3, p[2] + R() * 3, v[0] + R() * 34 * big, v[1] + R() * 30 * big, v[2] + R() * 34 * big, 0.7 + Math.random() * 0.9, 3 * big, 10 * big);
+    for (let i = 0; i < 16 * big; i++) this.add(0, p[0] + R() * 5, p[1] + R() * 5, p[2] + R() * 5, v[0] * 0.6 + R() * 22 * big, v[1] * 0.6 + R() * 18, v[2] * 0.6 + R() * 22 * big, 3 + Math.random() * 4, 5 * big, 22 * big); for (let i = 0; i < 40 * big; i++) this.add(2, p[0], p[1], p[2], v[0] + R() * 120, v[1] + R() * 110, v[2] + R() * 120, 0.8 + Math.random(), 0.5, 0.16);
+  }
+}
+
+/** Glowing tracer rounds as stretched camera-facing quads. */
+export class Tracers {
+  mesh: THREE.Mesh; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private list: { p: THREE.Vector3; v: THREE.Vector3; t: number }[] = []; private g: THREE.InstancedBufferGeometry; private N = 256;
+  constructor() {
+    const g = (this.g = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.a = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 3), 3); this.b = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 3), 3); g.setAttribute('iP', this.a); g.setAttribute('iQ', this.b); g.instanceCount = 0;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'attribute vec3 iP,iQ; varying vec2 vQ; void main(){ vec3 a=(viewMatrix*vec4(iP,1.)).xyz,b=(viewMatrix*vec4(iQ,1.)).xyz; vec3 p=mix(a,b,position.y); vec2 d=normalize(b.xy/max(.1,-b.z)-a.xy/max(.1,-a.z)+1e-6); float w=max(.07,-p.z*.0011); p.xy+=vec2(-d.y,d.x)*position.x*w; gl_Position=projectionMatrix*vec4(p,1.); vQ=position.xy; }', fragmentShader: 'varying vec2 vQ; void main(){ float k=pow(1.-abs(vQ.x),1.6)*smoothstep(0.,.7,vQ.y); gl_FragColor=vec4(vec3(34.,15.,4.)*k,1.); }' })); this.mesh.frustumCulled = false;
+  }
+  add(p: number[], v: number[]) { if (this.list.length < this.N) this.list.push({ p: new THREE.Vector3(...(p as [number, number, number])), v: new THREE.Vector3(...(v as [number, number, number])), t: 0 }); }
+  update(dt: number, ground: (x: number, z: number) => number, hit: (p: THREE.Vector3) => void) { let n = 0; for (const s of this.list) { s.t += dt; s.v.y -= 9.8 * dt; s.p.addScaledVector(s.v, dt); if (s.p.y < ground(s.p.x, s.p.z)) { s.t = 9; hit(s.p); } if (s.t > 1.25) continue; this.list[n] = s; this.a.setXYZ(n, s.p.x - s.v.x * 0.02, s.p.y - s.v.y * 0.02, s.p.z - s.v.z * 0.02); this.b.setXYZ(n, s.p.x, s.p.y, s.p.z); n++; } this.list.length = n; this.g.instanceCount = n; this.a.needsUpdate = this.b.needsUpdate = true; }
+}
+
+/** Ribbon trail: wing-tip vortices and contrails. */
+export class Ribbon {
+  mesh: THREE.Mesh; private pos: Float32Array; private al: Float32Array; private pts: { p: THREE.Vector3; a: number; t: number }[] = []; private g: THREE.BufferGeometry;
+  constructor(private n: number, private life: number, private w0: number, private w1: number) {
+    const g = (this.g = new THREE.BufferGeometry()), idx: number[] = []; this.pos = new Float32Array(n * 6); this.al = new Float32Array(n * 2); for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('al', new THREE.BufferAttribute(this.al, 1).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...A }, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, vertexShader: 'attribute float al; varying float vA; varying vec3 vWR; void main(){ vA=al; vWR=position-cameraPosition; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: `${SKY_GLSL} varying float vA; varying vec3 vWR; void main(){ vec3 c=(uAmbUp*.6+uSunCol*.4)/PI*.95; gl_FragColor=vec4(atmo(c,vWR),vA); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4;
+  }
+  clear() { this.pts = []; this.g.setDrawRange(0, 0); }
+  update(p: THREE.Vector3, a: number, t: number, cam: THREE.Vector3) {
+    const L = this.pts; if (L.length && L[L.length - 1].p.distanceTo(p) > 400) L.length = 0; if (a > 0.01 || L.length) { if (!L.length || L[L.length - 1].t < t - this.life / this.n) L.push({ p: p.clone(), a, t }); else { L[L.length - 1].p.copy(p); L[L.length - 1].a = a; } } while (L.length && (t - L[0].t > this.life || L.length > this.n)) L.shift();
+    if (L.length && L.every((q) => q.a <= 0.01)) L.length = 0; const d = new THREE.Vector3(), s = new THREE.Vector3(); for (let i = 0; i < L.length; i++) { const q = L[i], o = L[Math.min(L.length - 1, i + 1)], m = L[Math.max(0, i - 1)], u = (t - q.t) / this.life; d.subVectors(o.p, m.p); s.subVectors(q.p, cam).cross(d).normalize().multiplyScalar(this.w0 + (this.w1 - this.w0) * u); const k = i * 6; this.pos[k] = q.p.x + s.x; this.pos[k + 1] = q.p.y + s.y; this.pos[k + 2] = q.p.z + s.z; this.pos[k + 3] = q.p.x - s.x; this.pos[k + 4] = q.p.y - s.y; this.pos[k + 5] = q.p.z - s.z; const f = q.a * (1 - u) * (1 - u); this.al[i * 2] = this.al[i * 2 + 1] = f; }
+    this.g.setDrawRange(0, Math.max(0, (L.length - 1) * 6)); (this.g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true; (this.g.getAttribute('al') as THREE.BufferAttribute).needsUpdate = true;
+  }
+}
+
+/** Afterburner plume with shock diamonds. Attach at the nozzle, pointing +Z. */
+export function burner(): { mesh: THREE.Group; set(ab: number, eng: number, t: number): void } {
+  const g = new THREE.Group(), u = { uA: { value: 0 }, uE: { value: 0 }, uT: { value: 0 } }, geo = new THREE.CylinderGeometry(1, 1, 1, 28, 40, true); geo.translate(0, 0.5, 0); geo.rotateX(Math.PI / 2);
+  const mk = (r: number, len: number, core: number) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...u, uR: { value: r }, uL: { value: len }, uCore: { value: core } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: 'uniform float uR,uL,uT,uA,uCore; varying float vZ,vF; void main(){ vZ=position.z; float w=1.-.55*vZ-.25*vZ*vZ; float d=1.+.16*(1.-uCore)*0.+.22*uCore*sin(vZ*34.)*(1.-vZ); vec3 p=vec3(position.xy*uR*w*d,position.z*uL*(.55+.45*uA)*(1.+.05*sin(uT*61.)+.03*sin(uT*97.))); vec4 v=modelViewMatrix*vec4(p,1.); vec3 n=normalize(normalMatrix*vec3(position.xy,.2)); vF=pow(abs(dot(n,normalize(-v.xyz))),1.5); gl_Position=projectionMatrix*v; }',
+    fragmentShader: 'uniform float uA,uT,uCore,uE; varying float vZ,vF; void main(){ float dia=pow(.5+.5*sin(vZ*34.-1.2),3.)*(1.-vZ); vec3 a=mix(vec3(11.,4.,3.),vec3(3.4,2.3,7.),smoothstep(0.,.5,vZ)); vec3 c=mix(a,vec3(30.,15.,6.),uCore*(.3+dia*.75)); float f=vF*pow(1.-vZ,1.55)*(.55+uCore*dia*1.6)*uA; gl_FragColor=vec4(c*f*.55,1.); }' })); m.frustumCulled = false; m.renderOrder = 6; g.add(m); }; mk(0.43, 7.2, 0); mk(0.27, 5.4, 1);
+  return { mesh: g, set(ab, eng, t) { u.uA.value = ab; u.uE.value = eng; u.uT.value = t; g.visible = ab > 0.01; } };
+}
+/** Condensation sheet over the wings at high G. */
+export function vapour(): { mesh: THREE.Mesh; set(k: number, t: number): void } {
+  const g = new THREE.PlaneGeometry(9.4, 6.2, 1, 1); g.rotateX(-Math.PI / 2); g.translate(0, 0.62, 1.9); const u = { ...A, uK: { value: 0 }, uTT: { value: 0 } }; const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, vertexShader: 'varying vec2 vU; varying vec3 vWR; void main(){ vU=uv; vWR=(modelMatrix*vec4(position,1.)).xyz-cameraPosition; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `${SKY_GLSL} varying vec2 vU; varying vec3 vWR; uniform float uK,uTT; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } void main(){ vec2 p=vec2(abs(vU.x-.5)*2.,vU.y); float le=.96-p.x*.55; float a=smoothstep(le,le-.12,p.y)*smoothstep(.0,.45,p.y)*smoothstep(1.,.75,p.x)*smoothstep(.02,.2,p.x); a*=.35+.9*n(vec2(vU.x*13.,vU.y*4.+uTT*22.))*n(vec2(vU.x*29.,vU.y*7.+uTT*31.)); gl_FragColor=vec4(atmo((uAmbUp*.6+uSunCol*.4)/PI,vWR),clamp(a*uK*1.5,0.,.85)); }` })); m.renderOrder = 4; return { mesh: m, set(k, t) { u.uK.value = k; u.uTT.value = t % 100; m.visible = k > 0.01; } };
+}
