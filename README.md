@@ -14,7 +14,9 @@ This is Phase 1 of 8. It is not made by, endorsed by, or connected to the Pakist
 - Private rooms with a six-character code, an invitation link and WhatsApp sharing.
 - One aircraft with four liveries, a working cockpit and five cameras.
 - 49 × 49 km of eroded mountain terrain that tiles without edges, volumetric clouds, five times of day and four kinds of weather.
-- Keyboard, mouse, gamepad and touch controls. Five graphics presets.
+- Easy "point to fly" controls for mouse, keys, touch, tilt and gamepad, plus a full simulator scheme. Full screen. Five graphics presets.
+
+![On a phone](docs/phone.jpg)
 
 ## Run it on your computer
 

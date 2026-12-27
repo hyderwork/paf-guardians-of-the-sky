@@ -3,10 +3,10 @@ import { F, Input, Plane, GEAR_H } from './flight.js';
 import type { Terrain } from './terrain.js';
 
 const LV = [
-  { pull: 0.5, aim: 0.05, react: 1.0, g: 0.55, mis: 0.05, flare: 0.25, range: 700 },
-  { pull: 0.75, aim: 0.026, react: 0.6, g: 0.75, mis: 0.14, flare: 0.55, range: 850 },
-  { pull: 1, aim: 0.013, react: 0.35, g: 0.92, mis: 0.3, flare: 0.8, range: 1000 },
-  { pull: 1.2, aim: 0.006, react: 0.18, g: 1, mis: 0.6, flare: 0.95, range: 1150 },
+  { pull: 0.35, aim: 0.07, react: 1.8, g: 0.3, mis: 0.02, flare: 0, range: 500 },
+  { pull: 0.6, aim: 0.035, react: 1, g: 0.5, mis: 0.08, flare: 0.3, range: 750 },
+  { pull: 1, aim: 0.013, react: 0.5, g: 0.72, mis: 0.22, flare: 0.6, range: 950 },
+  { pull: 1.2, aim: 0.006, react: 0.22, g: 0.95, mis: 0.5, flare: 0.9, range: 1150 },
 ];
 export interface View { p: V3; v: V3; q: [number, number, number, number]; dead: boolean }
 

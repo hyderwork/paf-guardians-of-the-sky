@@ -24,7 +24,7 @@ export function ticker(hz: number, fn: () => void): () => void {
 /** Solo and free flight: the same room code runs inside the page. */
 export function localLink(terrain: Terrain, name: string, s: Partial<Settings>, bot?: string): Link {
   const h = new RoomHost('LOCAL0', terrain, s); let stop = () => {}; const c: Conn = { send: (o) => queueMicrotask(() => l.onmsg(o)), close: () => {} }; const l: Link = buffered({ via: 'local', code: '', send: (m) => h.message(c, m), close: () => stop(), onmsg: () => {}, onstate: () => {} });
-  setTimeout(() => { h.join(c, name); if (bot) h.room.addPlayer(bot, true); h.message(c, { t: 'start' }); stop = ticker(30, () => h.tick()); }, 0); (l as any).host = h; return l;
+  setTimeout(() => { h.join(c, name); if (bot) h.room.addPlayer(bot, true); h.message(c, { t: 'start' }); stop = ticker(30, () => { const p = h.seats[0]?.p; if (!p || h.room.phase !== 'live' || p.ack === 0 || p.queue.length) h.tick(); }); }, 0); /* solo waits for you: a slow frame or a hidden tab never flies the jet without you */ (l as any).host = h; return l;
 }
 
 const keep = (code: string, tok?: string): string | undefined => { try { if (tok) sessionStorage.setItem('paf-seat-' + code, tok); return sessionStorage.getItem('paf-seat-' + code) ?? undefined; } catch { return tok; } }; // survives a page reload

@@ -10,10 +10,10 @@ export type Mode = 0 | 1 | 2 | 3; // beginner, arcade, realistic, expert
 export interface Input { seq: number; p: number; r: number; y: number; t: number; f: number; m: Mode } // sticks -100..100, throttle 0..100
 
 export const MODES = [
-  { name: 'Beginner', k: 0.075, g: 7, rate: 0.85, level: 1, alphaMax: 0.33, guard: 1, bleed: 0 },
-  { name: 'Arcade', k: 0.09, g: 9, rate: 1, level: 0, alphaMax: 0.37, guard: 0, bleed: 0.2 },
-  { name: 'Realistic', k: 0.13, g: 9, rate: 0.92, level: 0, alphaMax: 0.41, guard: 0, bleed: 0.75 },
-  { name: 'Expert', k: 0.14, g: 9.5, rate: 0.92, level: 0, alphaMax: 9, guard: 0, bleed: 1 },
+  { name: 'Beginner', k: 0.06, g: 10, rate: 1.1, level: 1, alphaMax: 0.35, guard: 1, bleed: 0, lift: 2.1, push: 1.2 },
+  { name: 'Arcade', k: 0.065, g: 12, rate: 1.35, level: 0, alphaMax: 0.38, guard: 0, bleed: 0, lift: 2.3, push: 1.25 },
+  { name: 'Realistic', k: 0.13, g: 9, rate: 0.92, level: 0, alphaMax: 0.41, guard: 0, bleed: 0.75, lift: 1, push: 1 },
+  { name: 'Expert', k: 0.14, g: 9.5, rate: 0.92, level: 0, alphaMax: 9, guard: 0, bleed: 1, lift: 1, push: 1 },
 ] as const;
 
 const SPEC = { m: 9400, S: 25, cla: 4.05, cd0: 0.0205, dry: 56000, wet: 98000, fuel: 2300 };
@@ -70,7 +70,7 @@ export function step(s: Plane, inp: Input, terrain: Terrain, turb = 0): Impact {
     if (danger > 0) { sr = lerp(sr, clamp(-bank * 1.6, -1, 1), danger); sp = lerp(sp, Math.abs(bank) < 1.2 ? 1 : 0.1, danger); }
   }
   const gRate = (M.g * G) / Math.max(V, 60);
-  let pr = sp > 0 ? sp * Math.min(0.62 * M.rate, gRate) : sp * Math.min(0.34, gRate * 0.4);
+  let pr = sp > 0 ? sp * Math.min(0.62 * M.rate, gRate) : sp * Math.min(0.36 * M.rate, gRate * 0.5);
   if (alpha > M.alphaMax * 0.72 && pr > 0) pr *= smooth(M.alphaMax, M.alphaMax * 0.72, alpha);
   if (alpha < -0.16 && pr < 0) pr *= smooth(-0.24, -0.16, alpha);
   let rr = sr * 3.7 * M.rate * (1 - 0.55 * smooth(0.15, 0.4, alpha));
@@ -90,9 +90,9 @@ export function step(s: Plane, inp: Input, terrain: Terrain, turb = 0): Impact {
   // forces
   const ma = s.mach, wave = 0.03 * smooth(0.88, 1.08, ma) - 0.011 * smooth(1.1, 1.7, ma);
   const cd = SPEC.cd0 + wave + M.k * cl0 * cl0 * lerp(0.62, 1, M.bleed) + st * 1.1 * Math.sin(alpha) ** 2 + 0.03 * s.gear + 0.05 * s.flap + 0.075 * s.brk;
-  const vh: V3 = V > 1 ? [s.v[0] / V, s.v[1] / V, s.v[2] / V] : Fw, Ld = norm(cross(Rt, vh)), lift = qd * SPEC.S * cl0;
+  const vh: V3 = V > 1 ? [s.v[0] / V, s.v[1] / V, s.v[2] / V] : Fw, Ld = norm(cross(Rt, vh)), lift = qd * SPEC.S * cl0 * M.lift;
   const lapse = Math.pow(rho / 1.225, 0.62) * (1 + 0.28 * Math.min(ma, 1.6)) * (1 - 0.65 * smooth(1.55, 2.1, ma));
-  const thrust = (SPEC.dry * s.eng * s.eng * (1.6 - 0.6 * s.eng) + (SPEC.wet - SPEC.dry) * s.ab) * lapse * health * run;
+  const thrust = (SPEC.dry * s.eng * s.eng * (1.6 - 0.6 * s.eng) + (SPEC.wet - SPEC.dry) * s.ab) * lapse * health * run * M.push;
   let ax: V3 = [0, -G, 0];
   ax = mad(ax, Fw, thrust / SPEC.m);
   ax = mad(ax, vh, (-qd * SPEC.S * cd) / SPEC.m);

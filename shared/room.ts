@@ -5,16 +5,16 @@ import { Q4, V3, add, clamp, cross, dot, len, mad, mul, norm, qheading, rot, sub
 import { GameEvent, Phase, PlayerInfo, RoomInfo, Settings, Snap, TICK, cleanSettings } from './protocol.js';
 import { BASE, Terrain } from './terrain.js';
 
-export const RULES = { ammo: 260, missiles: 4, flares: 24, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1.3, lockRange: 4500, lockCone: Math.cos(0.36), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 4 };
+export const RULES = { ammo: 400, missiles: 4, flares: 16, reload: 12, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 9, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.44), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 3 };
 interface Hist { k: number; p: V3 }
 interface Missile { id: number; by: number; to: number; p: V3; v: V3; t: number; lost: boolean; flare: number }
 interface Bullet { by: number; p: V3; v: V3; t: number; lag: number }
 interface Flare { id: number; by: number; p: V3; v: V3; t: number }
 
 export interface Player extends PlayerInfo {
-  plane: Plane | null; queue: Input[]; last: Input; ack: number; debt: number; bucket: number; view: number;
+  plane: Plane | null; queue: Input[]; last: Input; ack: number; bucket: number; view: number;
   ammo: number; mis: number; flares: number; gunT: number; lock: number; lockTo: number; respawn: number; oob: number; prevF: number;
-  hist: Hist[]; hurtBy: number; hurtAt: number; bot_: Bot | null; gone: number; leftGround: boolean;
+  hist: Hist[]; starve: number; hurtBy: number; hurtAt: number; bot_: Bot | null; gone: number; leftGround: boolean;
 }
 const idle = (): Input => ({ seq: 0, p: 0, r: 0, y: 0, t: 75, f: 0, m: 1 });
 const r1 = (v: V3, k = 10) => v.map((x) => Math.round(x * k) / k);
@@ -31,8 +31,8 @@ export class Room {
     if (this.players.length >= this.max) return null;
     const used = this.players.map((p) => p.skin); let skin = 0; while (used.includes(skin)) skin++;
     const p: Player = {
-      id: this.pid++, name, ready: bot, host: !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, k: 0, d: 0, dmg: 0, ping: 0, plane: null, queue: [], last: idle(), ack: 0, debt: 0, bucket: 20, view: 0,
-      ammo: 0, mis: 0, flares: 0, gunT: 0, lock: 0, lockTo: 0, respawn: 0, oob: 0, prevF: 0, hist: [], hurtBy: 0, hurtAt: -1e9, bot_: bot ? new Bot(this.settings.bot) : null, gone: 0, leftGround: false,
+      id: this.pid++, name, ready: bot, host: !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, k: 0, d: 0, dmg: 0, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
+      ammo: 0, mis: 0, flares: 0, gunT: 0, lock: 0, lockTo: 0, respawn: 0, oob: 0, prevF: 0, hist: [], starve: 0, hurtBy: 0, hurtAt: -1e9, bot_: bot ? new Bot(this.settings.bot) : null, gone: 0, leftGround: false,
     };
     if (bot) p.host = false;
     this.players.push(p); this.dirty = true;
@@ -62,12 +62,12 @@ export class Room {
     if (this.settings.start === 'runway' && (opening || this.settings.mode === 'free')) {
       pos = [BASE.x + (i % 2 ? 11 : -11), BASE.alt + 1.92, BASE.z + BASE.half - 120 + Math.floor(i / 2) * 40]; q = qheading(0); sp = 0;
     } else if (opening || !foe) {
-      const side = i % 2 ? -1 : 1; pos = [600 + (i >> 1) * 80, 3300, side * 3600]; q = qheading(side > 0 ? 0 : 180);
+      const side = i % 2 ? -1 : 1; pos = [600 + (i >> 1) * 80, 3300, side * 2300]; q = qheading(side > 0 ? 0 : 180);
     } else { // respawn on the far side of the opponent, facing in
-      const c: V3 = [500, 0, 0], a = norm([c[0] - foe.plane!.p[0] + 1, 0, c[2] - foe.plane!.p[2] + 1]); const x = clamp(foe.plane!.p[0] + a[0] * 4500, -9000, 9000), z = clamp(foe.plane!.p[2] + a[2] * 4500, -9000, 9000);
-      let hi = 0; for (let k = 0; k < 9; k++) hi = Math.max(hi, this.terrain.height(x - a[0] * k * 500, z - a[2] * k * 500)); pos = [x, Math.max(3000, hi + 700), z]; q = qheading((Math.atan2(-a[0], a[2]) * 180) / Math.PI);
+      const c: V3 = [500, 0, 0], a = norm([c[0] - foe.plane!.p[0] + 1, 0, c[2] - foe.plane!.p[2] + 1]); const x = clamp(foe.plane!.p[0] + a[0] * 2700, -9000, 9000), z = clamp(foe.plane!.p[2] + a[2] * 2700, -9000, 9000);
+      let hi = 0; for (let k = 0; k < 7; k++) hi = Math.max(hi, this.terrain.height(x - a[0] * k * 500, z - a[2] * k * 500)); pos = [x, Math.max(3000, hi + 700), z]; q = qheading((Math.atan2(-a[0], a[2]) * 180) / Math.PI);
     }
-    p.plane = newPlane(pos, q, sp, sp === 0); p.ammo = RULES.ammo; p.mis = RULES.missiles; p.flares = RULES.flares; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.hist = []; p.hurtBy = 0; p.debt = 0; p.queue = []; p.leftGround = false;
+    p.plane = newPlane(pos, q, sp, sp === 0); p.ammo = RULES.ammo; p.mis = RULES.missiles; p.flares = RULES.flares; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.hist = []; p.hurtBy = 0; p.queue = []; p.leftGround = false;
     p.last = { ...idle(), t: sp === 0 ? 0 : 75, f: sp === 0 ? F.GEAR : 0, m: p.last.m }; p.prevF = p.last.f;
     this.events.push({ e: 'spawn', id: p.id });
   }
@@ -92,12 +92,12 @@ export class Room {
         const inp = p.bot_.think(p.plane, foe ? { p: foe.plane!.p, v: foe.plane!.v, q: foe.plane!.q, dead: false } : null, this.terrain, p.lock, this.missiles.some((m) => m.to === p.id && !m.lost), TICK);
         this.fly(p, inp); if (!p.plane.dead) this.fly(p, inp);
       } else {
-        while (p.debt > 0 && p.queue.length) { const q = p.queue.shift()!; p.ack = q.seq; p.debt--; this.act(p, q); }
         let n = p.queue.length > 9 ? 3 : 2;
         while (n-- > 0 && !p.plane.dead) {
           const q = p.queue.shift();
-          if (q) { p.ack = q.seq; p.last = q; this.fly(p, q); this.act(p, q); }
-          else { p.debt = Math.min(p.debt + 1, 12); this.fly(p, p.on ? { ...p.last, f: p.last.f & ~(F.FIRE | F.EJECT) } : { ...idle(), m: 0, p: 8 }); }
+          if (q) { p.starve = 0; p.ack = q.seq; p.last = q; this.fly(p, q); this.act(p, q); }
+          else if (p.on && p.starve < 4) { p.starve++; break; } // late packet: wait a moment, which also deepens the buffer
+          else { this.fly(p, p.on ? { ...p.last, f: p.last.f & ~(F.FIRE | F.EJECT) } : { ...idle(), m: 0, p: 8 }); }
         }
       }
       if (p.plane.dead) continue;
@@ -119,7 +119,7 @@ export class Room {
     const e = q.f & ~p.prevF; p.prevF = q.f; const s = p.plane; if (!s || s.dead) return;
     if (e & F.EJECT) { s.eject = true; this.down(p, 'eject'); return; }
     if (e & F.FLARE && p.flares > 0) { p.flares -= 2; this.events.push({ e: 'flare', id: p.id }); for (const sgn of [-1, 1]) this.flares.push({ id: this.nid++, by: p.id, p: add(s.p, rot(s.q, [sgn * 0.8, -0.6, 4])), v: add(mul(s.v, 0.82), rot(s.q, [sgn * 16, -14, 0])), t: 0 }); 
-      for (const m of this.missiles) if (m.to === p.id && !m.lost && len(sub(m.p, s.p)) < 2600 && Math.random() < 0.42) { m.lost = true; m.flare = this.flares[this.flares.length - 1].id; } }
+      for (const m of this.missiles) if (m.to === p.id && !m.lost && len(sub(m.p, s.p)) < 2600 && Math.random() < 0.38) { m.lost = true; m.flare = this.flares[this.flares.length - 1].id; } }
     if (e & F.MISSILE && this.settings.mode !== 'free' && p.mis > 0 && p.lock >= 1 && p.lockTo) {
       p.mis--; const m: Missile = { id: this.nid++, by: p.id, to: p.lockTo, p: add(s.p, rot(s.q, [p.mis % 2 ? 4.7 : -4.7, 0, -1])), v: add(s.v, rot(s.q, [0, 0, -45])), t: 0, lost: false, flare: 0 };
       this.missiles.push(m); this.events.push({ e: 'launch', by: p.id, to: p.lockTo, m: m.id }); p.lock = 0.35;
@@ -133,6 +133,8 @@ export class Room {
     const inCone = (o: Player | undefined) => { if (!o?.plane || o.plane.dead || o.plane.ground) return -1; const r = sub(o.plane.p, s.p), R = len(r), c = dot(r, fw) / (R || 1); return R < RULES.lockRange && R > 150 && c > RULES.lockCone && this.clear(s.p, o.plane.p) ? c : -1; };
     let t = this.get(p.lockTo); if (inCone(t) < 0) { t = undefined; let best = 0; for (const o of this.players) if (o !== p) { const c = inCone(o); if (c > best) { best = c; t = o; } } if (t) { if (t.id !== p.lockTo) p.lock = 0; p.lockTo = t.id; } }
     if (t && armed && p.mis > 0) p.lock = Math.min(1, p.lock + TICK / RULES.lockTime); else { p.lock = Math.max(0, p.lock - TICK * 2); if (p.lock === 0 && !t) p.lockTo = 0; }
+    // spares: a missile, two flares and some rounds come back every few seconds so nobody ends up toothless
+    if (armed && this.k % Math.round(RULES.reload * 30) === 0) { p.mis = Math.min(RULES.missiles, p.mis + 1); p.flares = Math.min(RULES.flares, p.flares + 2); } if (armed && !(p.last.f & F.FIRE) && this.k % 3 === 0) p.ammo = Math.min(RULES.ammo, p.ammo + 1);
     // cannon
     p.gunT = Math.max(0, p.gunT - 1);
     if (armed && p.last.f & F.FIRE && p.ammo > 0 && !s.ground) {
@@ -156,7 +158,7 @@ export class Room {
         const h = o.hist.length ? o.hist[Math.max(0, o.hist.length - 1 - b.lag)] : null, c = h ? h.p : o.plane.p; // rewind to what the shooter saw
         const d = sub(p1, b.p), m = sub(c, b.p), u = clamp(dot(m, d) / dot(d, d), 0, 1), q = sub(mad(b.p, d, u), c);
         const l = rot([-o.plane.q[0], -o.plane.q[1], -o.plane.q[2], o.plane.q[3]], q);
-        if ((l[0] / 5.4) ** 2 + (l[1] / 2.6) ** 2 + (l[2] / 8.4) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg, b.by, 'gun', add(c, q)); break; }
+        if ((l[0] / 8.5) ** 2 + (l[1] / 5) ** 2 + (l[2] / 10) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg, b.by, 'gun', add(c, q)); break; }
       }
       b.p = p1; if (p1[1] < this.terrain.height(p1[0], p1[2])) b.t = 99;
     }
@@ -168,7 +170,7 @@ export class Room {
       const sp = len(m.v), dirn = mul(m.v, 1 / sp); let acc: V3 = [0, 0, 0];
       if (tgt && m.t > 0.25) {
         const r = sub(tgt.p, m.p), R = len(r), vr = sub(tgt.v, m.v), om = mul(cross(r, vr), 1 / (R * R + 1)), cl = -dot(r, vr) / (R || 1);
-        if (dot(r, dirn) / (R || 1) < 0.35) m.lost = m.lost || true; else { acc = mul(cross(om, dirn), 3.6 * Math.max(cl, 200)); const a = len(acc), mx = 235 * clamp(sp / 600, 0.4, 1); if (a > mx) acc = mul(acc, mx / a); }
+        if (dot(r, dirn) / (R || 1) < 0.35) m.lost = m.lost || true; else { acc = mul(cross(om, dirn), 3.6 * Math.max(cl, 200)); const a = len(acc), mx = 340 * clamp(sp / 600, 0.4, 1); if (a > mx) acc = mul(acc, mx / a); }
       }
       const th = m.t < 3.2 ? 210 : -38 - sp * sp * 0.00006;
       const v1 = mad(mad(m.v, acc, dt), dirn, th * dt), p1 = mad(m.p, v1, dt); let boom = -1;

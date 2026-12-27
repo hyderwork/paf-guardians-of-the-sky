@@ -5,6 +5,8 @@ import { F, Input, clonePlane, newPlane, packPlane, step, unpackPlane } from '..
 import { len, qheading, rot, sub } from '../shared/math.js';
 import { Room } from '../shared/room.js';
 import { RoomHost } from '../shared/host.js';
+import { steer } from '../shared/steer.js';
+import { Gyro } from '../src/game/gyro.js';
 import { BASE } from '../shared/terrain.js';
 import { cleanName, cleanSettings } from '../shared/protocol.js';
 
@@ -32,3 +34,11 @@ test('room host: roles, bad input, rejoin with token', () => {
   const tok = b.box.find((m) => m.t === 'w').token; h.drop(b); h.tick(); assert.equal(h.room.players[1].on, false); const b2 = mk(); assert.notEqual(typeof h.join(b2, 'B', tok), 'string'); assert.equal(h.room.players[1].on, true); assert.equal(b2.box[0].id, 2);
 });
 test('settings and names are sanitised', () => { assert.deepEqual(cleanSettings({ time: 'x', weather: 'lava', bot: 99 }).weather, 'scattered'); assert.equal(cleanSettings({ bot: 99 }).bot, 3); assert.equal(cleanName('  علی خان  '), 'علی خان'); });
+
+const wish = (o = {}) => ({ x: 0, y: 0, aim: null, help: null, helpK: 0, guard: true, ...o }) as Parameters<typeof steer>[1];
+const drive = (s: ReturnType<typeof newPlane>, c: Parameters<typeof steer>[1]) => { const q = steer(s, c, 1, T); return step(s, I({ p: Math.round(q.p * 100), r: Math.round(q.r * 100), y: Math.round(q.y * 100), t: 85 }), T, 0.12); };
+test('easy steering: full stick turns fast and holds height, letting go levels the wings', () => { const s = newPlane([0, 6000, 0], qheading(0), 220); for (let i = 0; i < 360; i++) drive(s, wish({ x: 1 })); const f = rot(s.q, [0, 0, -1]), h = (Math.atan2(f[0], -f[2]) * 57.3 + 360) % 360; assert.ok(h > 120, `turned ${h}`); assert.ok(Math.abs(s.p[1] - 6000) < 200); for (let i = 0; i < 90; i++) drive(s, wish()); assert.ok(Math.abs(rot(s.q, [1, 0, 0])[1]) < 0.12); });
+test('easy steering: nose settles on the aim point', () => { const s = newPlane([0, 6000, 0], qheading(0), 220), a: [number, number, number] = [0.9, 0.2, 0.387], l = len(a), d = a.map((x) => x / l); for (let i = 0; i < 600; i++) drive(s, wish({ aim: d })); const f = rot(s.q, [0, 0, -1]); assert.ok(f[0] * d[0] + f[1] * d[1] + f[2] * d[2] > Math.cos(0.05)); });
+test('easy steering: holding dive over mountains does not crash', () => { for (let n = 0; n < 12; n++) { const x = -9000 + n * 1500, z = n * 900 - 5000, s = newPlane([x, T.height(x, z) + 900, z], qheading(n * 30), 220); for (let i = 0; i < 1800; i++) assert.notEqual(drive(s, wish({ y: -1, x: Math.sin(i / 90) }))?.kind, 'crash'); } });
+test('tilt steering: wheel turn and tip map to turn and climb in both landscape directions', () => { for (const [ang, b, g] of [[90, 0, -45], [270, 0, 45]] as const) { const y = new Gyro(); y.on = true; y.read({ beta: b, gamma: g }, ang); y.update(1); assert.equal(y.x, 0); assert.equal(Math.abs(y.y), 0); const sg = ang === 90 ? 1 : -1; y.read({ beta: b, gamma: -sg * 62 }, ang); y.update(1); assert.ok(y.y > 0.3, 'top edge toward the player climbs'); y.read({ beta: sg * 20, gamma: g }, ang); y.update(1); assert.ok(y.x > 0.3, `clockwise turns right ${ang} ${y.x}`); } });
+test('after a network hiccup the server follows the player again at once', () => { const { r, a, b } = duel(); let seq = 1; const send = (p: number) => { const l = [I({ seq: seq++, p }), I({ seq: seq++, p })]; r.input(a.id, l, r.k); return l; }; for (let i = 0; i < 30; i++) { send(0); r.tick(); } for (let i = 0; i < 30; i++) r.tick(); send(0); r.tick(); const c = clonePlane(a.plane!); void b; for (let i = 0; i < 40; i++) { for (const q of send(i)) step(c, q, T, 0.12); r.tick(); } assert.ok(len(sub(c.p, a.plane!.p)) < 0.01, 'prediction matches again'); });
