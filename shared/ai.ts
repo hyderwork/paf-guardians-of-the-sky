@@ -1,5 +1,6 @@
 import { V3, add, clamp, dot, len, mad, mul, norm, sub, unrot } from './math.js';
 import { F, Input, Plane, GEAR_H } from './flight.js';
+import { groundRisk, toward } from './steer.js';
 import type { Terrain } from './terrain.js';
 
 const LV = [
@@ -15,7 +16,7 @@ export class Bot {
   t = Math.random() * 10; plan = 0; mode: 'hunt' | 'break' | 'extend' = 'hunt'; side = 1; err: V3 = [0, 0, 0]; flareT = 0; misT = 3; goal: V3 | null = null; sp = 0; sr = 0;
   constructor(public level: number) {}
 
-  think(me: Plane, foe: View | null, terrain: Terrain, lock: number, threat: boolean, dt: number): Input {
+  think(me: Plane, foe: View | null, terrain: Terrain, lock: number, threat: boolean, dt: number, direct = false): Input {
     const L = LV[this.level] ?? LV[1]; this.t += dt; this.plan -= dt; this.flareT -= dt; this.misT -= dt;
     let f = 0, thr = 0.85, want: V3; const V = len(me.v), dir = norm(me.v);
     if (foe && !foe.dead) {
@@ -47,6 +48,11 @@ export class Bot {
     if (danger > 0) { want = norm(add(mul(want, 1 - danger), mul([dir[0] * 0.35, 1, dir[2] * 0.35], danger * 1.6))); if (danger > 0.5) f &= ~F.FIRE; }
     if (me.p[1] > 9500) want = norm(add(want, [0, -0.5, 0]));
 
+    if (direct && !me.ground) { // same direct flight model as an easy-mode player, held back by level
+      const lim = [0.34, 0.5, 0.7, 0.9][this.level] ?? 0.5, risk = groundRisk(me, terrain), t = toward(me.q, want, 3), e = 1 - Math.exp(-dt * [5, 8, 12, 20][this.level]!); let x = clamp(t.x, -lim, lim), y = clamp(t.y, -lim, lim); if (risk > 0) { y = Math.max(y, risk); x *= 1 - risk * 0.7; f &= risk > 0.5 ? ~F.FIRE : ~0; }
+      this.sr += (x - this.sr) * e; this.sp += (y - this.sp) * (risk > 0.2 ? 1 : e); const trick = threat && this.level > 1 && Math.random() < dt * 0.5 ? (this.side > 0 ? F.ROLL_R : F.ROLL_L) : 0;
+      return { seq: 0, p: Math.round(clamp(this.sp, -1, 1) * 100) || 1, r: Math.round(clamp(this.sr, -1, 1) * 100), y: 0, t: this.mode === 'extend' ? 100 : 45, f: (this.mode === 'extend' && this.level > 0 ? f : f & ~F.AB) | trick, m: 4 };
+    }
     const d = unrot(me.q, want), ang = Math.atan2(Math.hypot(d[0], d[1]), -d[2]);
     const rollE = Math.atan2(d[0], d[1]); // lift vector onto the goal
     let r: number, p: number;

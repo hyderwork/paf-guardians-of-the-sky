@@ -48,3 +48,12 @@ export function leadDir(me: { p: V3; v: V3 }, foe: { p: V3; v: V3 }, speed: numb
   const rel = sub(foe.p, me.p), R = len(rel), rv = sub(foe.v, me.v); let t = R / speed; for (let i = 0; i < 2; i++) t = len([rel[0] + rv[0] * t, rel[1] + rv[1] * t, rel[2] + rv[2] * t]) / speed;
   return { d: norm([rel[0] + rv[0] * t, rel[1] + rv[1] * t + 4.9 * t * t, rel[2] + rv[2] * t]), R };
 }
+
+/** 0..1: how urgently a direct-mode jet must climb to clear the ground ahead. */
+export function groundRisk(s: { p: V3; v: V3 }, T: Terrain): number {
+  let k = 0; for (const t of [0.25, 0.6, 1, 1.5, 2.1]) { const h = s.p[1] + s.v[1] * t - T.height(s.p[0] + s.v[0] * t, s.p[2] + s.v[2] * t); k = Math.max(k, clamp((24 + 36 * t - h) / (16 + 20 * t), 0, 1)); } return k;
+}
+/** Stick wish that brings the nose onto a world direction (direct mode). */
+export function toward(q: Plane['q'], d: V3, gain = 4.5): { x: number; y: number } {
+  const f = rot(q, [0, 0, -1]), l = len(d) || 1, cg = Math.max(0.3, Math.sqrt(Math.max(0, 1 - f[1] * f[1]))); return { x: clamp(wrap(Math.atan2(d[0], -d[2]) - Math.atan2(f[0], -f[2])) * cg * gain, -1, 1), y: clamp((Math.asin(clamp(d[1] / l, -1, 1)) - Math.asin(clamp(f[1], -1, 1))) * gain, -1, 1) };
+}

@@ -11,7 +11,7 @@ import { buildJet } from './jet';
 
 export interface Quality { scale: number; dpr: number; msaa: number; fxaa: boolean; clouds: number; cloudScale: number; grid: number; range: number; oct: number; shadow: number; bloom: boolean; far: number; trees: number; treeR: number; tex: number; particles: number }
 export const PRESETS: Record<string, Quality> = {
-  low: { scale: 0.75, dpr: 1, msaa: 0, fxaa: true, clouds: 20, cloudScale: 0.25, grid: 20, range: 2, oct: 1, shadow: 512, bloom: false, far: 32000, trees: 12, treeR: 1000, tex: 1024, particles: 0.4 },
+  low: { scale: 0.8, dpr: 1, msaa: 0, fxaa: true, clouds: 14, cloudScale: 0.3, grid: 16, range: 2, oct: 1, shadow: 0, bloom: false, far: 32000, trees: 12, treeR: 1000, tex: 1024, particles: 0.4 },
   medium: { scale: 1, dpr: 1, msaa: 0, fxaa: true, clouds: 30, cloudScale: 0.34, grid: 28, range: 2.3, oct: 2, shadow: 1024, bloom: true, far: 42000, trees: 70, treeR: 1600, tex: 2048, particles: 0.7 },
   high: { scale: 1, dpr: 1.25, msaa: 4, fxaa: false, clouds: 44, cloudScale: 0.5, grid: 36, range: 2.6, oct: 2, shadow: 2048, bloom: true, far: 50000, trees: 130, treeR: 2300, tex: 2048, particles: 1 },
   ultra: { scale: 1, dpr: 1.75, msaa: 4, fxaa: false, clouds: 64, cloudScale: 0.5, grid: 48, range: 3, oct: 2, shadow: 2048, bloom: true, far: 60000, trees: 190, treeR: 3000, tex: 4096, particles: 1.2 },
@@ -28,7 +28,7 @@ export class Stage {
   }
   async build(q: Quality, step: (k: number, s: string) => Promise<void>) {
     this.q = q; await step(0.1, 'Growing clouds'); this.tex = makeTextures(this.r, this.blit, q.tex > 1024); this.pipe = new Pipeline(this.r, this.blit, this.tex);
-    await step(0.35, 'Raising the mountains'); this.terrain = new TerrainView(this.r, this.blit, this.T, this.tex, q); this.scene.add(this.sky.mesh, this.terrain.mesh, this.base.group, this.sky.light, this.sky.light.target); this.fx.add(this.parts.mesh, this.tracers.mesh, this.base.group.getObjectByName('lights')!); this.near.add(this.nearL, this.nearL.target); { const n = this.nearL, a = n.shadow.camera; n.castShadow = true; a.left = a.bottom = -10; a.right = a.top = 10; a.near = 1; a.far = 80; n.shadow.bias = -0.0006; n.shadow.normalBias = 0.03; } const L = this.fx.children[2]; L.position.copy(this.base.group.position);
+    await step(0.35, 'Raising the mountains'); this.terrain = new TerrainView(this.r, this.blit, this.T, this.tex, q); this.scene.add(this.sky.mesh, this.terrain.mesh, this.base.group, this.sky.light, this.sky.light.target); this.fx.add(this.parts.mesh, this.tracers.mesh, this.base.group.getObjectByName('lights')!); this.near.add(this.nearL, this.nearL.target); { const n = this.nearL, a = n.shadow.camera; n.castShadow = this.q.shadow > 0; a.left = a.bottom = -10; a.right = a.top = 10; a.near = 1; a.far = 80; n.shadow.bias = -0.0006; n.shadow.normalBias = 0.03; } const L = this.fx.children[2]; L.position.copy(this.base.group.position);
     await step(0.6, 'Rolling out the Thunder'); this.silhouette(); this.quality(q); await step(0.8, 'Lighting the sky');
   }
   private silhouette() {
@@ -36,7 +36,7 @@ export class Stage {
     const c = new THREE.OrthographicCamera(-8.5, 8.5, 8.5, -8.5, 1, 40); c.position.set(0, 20, 0); c.up.set(0, 0, -1); c.lookAt(0, 0, 0); const rt = new THREE.WebGLRenderTarget(256, 256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.r.autoClear = true; this.r.setRenderTarget(rt); this.r.render(s, c); this.r.setRenderTarget(null); rt.texture.flipY = false; this.terrain.mat.uniforms.uSil.value = rt.texture;
   }
   quality(q: Quality) {
-    this.q = q; A.uFar.value = q.far; this.terrain.setQuality(q); this.sky.light.shadow.mapSize.set(q.shadow, q.shadow); this.sky.light.shadow.map?.dispose(); this.sky.light.shadow.map = null as any; this.nearL.shadow.mapSize.set(q.shadow, q.shadow); this.nearL.shadow.map?.dispose(); this.nearL.shadow.map = null as any;
+    this.q = q; A.uFar.value = q.far; this.terrain.setQuality(q); this.sky.light.castShadow = this.nearL.castShadow = q.shadow > 0; const sz = Math.max(256, q.shadow); this.sky.light.shadow.mapSize.set(sz, sz); this.sky.light.shadow.map?.dispose(); this.sky.light.shadow.map = null as any; this.nearL.shadow.mapSize.set(sz, sz); this.nearL.shadow.map?.dispose(); this.nearL.shadow.map = null as any;
     if (this.scatter) { this.scene.remove(this.scatter.group); this.scatter.group.traverse((o: any) => o.isInstancedMesh && o.dispose()); } this.scatter = q.trees ? new Scatter(this.T, q.treeR, q.trees) : null; if (this.scatter) this.scene.add(this.scatter.group); this.resize();
   }
   resize(w = innerWidth, h = innerHeight) { const d = Math.min(this.q.dpr, devicePixelRatio || 1); this.r.setPixelRatio(d); this.r.setSize(w, h, false); const pq: PipeQ = { msaa: this.q.msaa, cloudScale: this.q.cloudScale, cloudSteps: this.q.clouds, bloom: this.q.bloom, fxaa: this.q.fxaa || this.q.scale !== 1, scale: this.q.scale }; this.pipe.setup(Math.round(w * d), Math.round(h * d), pq); this.cam.aspect = w / h; if (this.inside) { this.inside.cam.aspect = w / h; } }

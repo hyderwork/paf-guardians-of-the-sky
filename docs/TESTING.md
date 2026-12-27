@@ -1,13 +1,15 @@
-# Testing report, Phase 1, version 0.1.1 (27 December 2026)
+# Testing report, Phase 1, version 0.1.2 (27 December 2026)
 
 ## Passed
 
 | Check | How |
 |---|---|
-| 16 automated tests: easy steering, terrain avoidance, tilt direction, recovery after lag, level flight, take-off, stall, terrain crash, replay match, cannon and missile kills, speed-hack limit, room roles, malformed input, reconnect by token | `npm test`, also on GitHub Actions |
+| 19 automated tests: response time of Standard, flip and roll, take-off on afterburner, easy steering, terrain avoidance, tilt direction, recovery after lag, level flight, take-off, stall, terrain crash, replay match, cannon and missile kills, speed-hack limit, room roles, malformed input, reconnect by token | `npm test`, also on GitHub Actions |
 | 1v1 through the WebSocket server: create, open link, join, settings sync, ready, fight, eject, respawn, chat | Two separate headless Chrome processes, one machine |
 | 1v1 through WebRTC, same steps | Two separate headless Chrome processes, one machine, local broker |
-| Easy controls: mouse, keys, touch stick, simulated tilt sensor, boost, automatic take-off and wheels, full screen on and off | Headless Chrome, desktop and emulated phone |
+| Standard controls: mouse, keys, touch stick in four directions, simulated tilt sensor, slider, flip, flick to roll, gun pull, automatic take-off and wheels, full screen on and off | Headless Chrome, desktop and emulated phone |
+| Response of Standard at full stick, flight path change after 0.5 s and 1 s: turn 29° and 64°, climb 26° and 56° (0.1.1: turn 1° and 8°, climb 1° and 8°) | Simulation script at 60 steps per second |
+| Random stick movements for 60 simulated minutes in Standard: no crashes | Simulation script |
 | Reconnect after the socket is cut | Same setup, server mode |
 | Prediction error at 60 updates per second | Near zero metres after 5 s, local network |
 | Menus, solo, free flight, night, storm, results, phone layout | Screenshots in headless Chrome, phone emulated at 844 × 390 |

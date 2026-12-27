@@ -21,7 +21,7 @@ export class Pipeline {
   setup(w: number, h: number, q: PipeQ) {
     w = Math.max(2, Math.round(w * q.scale)); h = Math.max(2, Math.round(h * q.scale)); this.q = q; this.w = w; this.h = h; this.dispose();
     this.main = new THREE.WebGLRenderTarget(w, h, { type: HF, samples: q.msaa, depthBuffer: true }); this.main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    const cw = Math.max(2, Math.ceil(w * q.cloudScale)), ch = Math.max(2, Math.ceil(h * q.cloudScale)); for (let i = 0; i < 2; i++) this.c.push(new THREE.WebGLRenderTarget(cw, ch, { type: HF, depthBuffer: false })); this.cloudM.uniforms.uRes.value.set(cw, ch); this.cloudM.defines = { STEPS: q.cloudSteps }; this.cloudM.needsUpdate = true;
+    const cs = Math.min(1, Math.max(q.cloudScale, 260 / w)), cw = Math.max(2, Math.ceil(w * cs)), ch = Math.max(2, Math.ceil(h * cs)); /* never so coarse that clouds turn into squares */ for (let i = 0; i < 2; i++) this.c.push(new THREE.WebGLRenderTarget(cw, ch, { type: HF, depthBuffer: false })); this.cloudM.uniforms.uRes.value.set(cw, ch); this.cloudM.defines = { STEPS: q.cloudSteps }; this.cloudM.needsUpdate = true;
     let a = w >> 1, b = h >> 1; for (let i = 0; i < 6 && a > 4 && b > 4; i++) { this.mips.push(new THREE.WebGLRenderTarget(a, b, { type: HF, depthBuffer: false })); a >>= 1; b >>= 1; }
     this.ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); this.frame = 0;
   }

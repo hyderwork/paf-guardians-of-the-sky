@@ -1,24 +1,29 @@
 # Controls
 
-There are two schemes. **Easy** is the default. Choose in the main menu, in the lobby or while paused, under Controls.
+There are four schemes: **Standard** (default), **Tilt** (phones), **Advanced** and **Simulator**. Choose in the main menu, in the lobby or while paused, under Controls.
 
-## Easy: point where you want to go
+## Standard and Tilt: the jet goes where you push
 
-The game banks, pulls and levels the wings for you, and climbs before you hit the ground.
+Push left and it turns left, push up and it climbs, with no wait for bank or lift. The bank you see follows the turn. It levels itself when you let go, never stalls, and pulls up before terrain.
 
 | Action | Keyboard and mouse | Gamepad | Touch |
 |---|---|---|---|
-| Steer | Move the mouse, or W A S D (W climbs) | Left stick | Left thumb, or tilt the phone |
-| Boost | Hold Left Shift | RT | BOOST |
-| Brake, tighter turns | Hold Left Ctrl or Z | LT or B | BRAKE |
-| Cannon | Left mouse or Space | A or RB | FIRE, or automatic when on target |
-| Missile (needs LOCK) | Right mouse or X | X | MISSILE |
-| Flares | F | Y or LB | FLARE |
+| Steer | Mouse, or W A S D (W climbs) | Left stick | Left thumb, or tilt the phone |
+| Speed | Hold Left Shift for afterburner, Left Ctrl or Z to brake | RT, LT | Slider: top is afterburner, bottom is brake |
+| Gun, pulls the nose onto a near enemy | Left mouse or Space | A | GUN |
+| Missile (enemy inside the big ring until it turns red) | Right mouse or X | X | MISSILE |
+| Flares | F | Y | FLARE |
+| Barrel roll, can shake a close missile | Q, E, or double-tap A or D | LB, RB | ROLL, or flick the right side sideways |
+| Turn around | Y | B | FLIP, or flick the right side up |
 | Full screen | O | | Corner button |
+
+The yellow mark on the slider and speed scale is the speed where the jet turns tightest. The gun has no ammunition count: it heats up and cools again when you stop firing.
 
 Tilt: turn the phone like a steering wheel, and tip its top edge toward you to climb. The grip at the start of the flight is straight ahead. CENTER sets it again. Touching the left side switches to the stick while you hold it. iPhones ask for permission the first time.
 
-The wheels go up and down by themselves. Aim help, automatic fire, tilt sensitivity and swapped up/down are in the Controls screen.
+## Advanced: roll, then pull
+
+As quick as Standard, but the stick rolls the jet and pulls the nose, so full loops work. It uses the Simulator buttons below.
 
 ## Simulator
 
@@ -45,4 +50,4 @@ The wheels go up and down by themselves. Aim help, automatic fire, tilt sensitiv
 
 All keys can be changed in Settings.
 
-Flight models: Beginner levels the wings and pulls up near terrain. Arcade is the default. Realistic loses more speed in turns. Expert removes the stall protection.
+Simulator flight models: Beginner levels the wings and pulls up near terrain. Arcade is the default. Realistic loses more speed in turns. Expert removes the stall protection.

@@ -18,7 +18,7 @@ export class Gyro {
     const sx = ux * Math.cos(a) - uy * Math.sin(a), sy = ux * Math.sin(a) + uy * Math.cos(a); this.raw = [Math.asin(clamp(-sx, -1, 1)), Math.atan2(uz, sy)]; if (this.want) { this.want = false; this.r0 = clamp(this.raw[0], -0.35, 0.35); this.t0 = this.raw[1]; }
   }
   update(sens: number) {
-    if (!this.on || !this.seen) { this.x = this.y = 0; return; } const wrap = (v: number) => v - 2 * Math.PI * Math.round(v / (2 * Math.PI)), f = (v: number, range: number) => { const d = 0.035, m = Math.max(0, Math.abs(v) - d) / (range / sens - d); return Math.sign(v) * Math.min(1, Math.pow(m, 1.25)); };
-    this.x = f(this.raw[0] - this.r0, 0.48); this.y = f(wrap(this.t0 - this.raw[1]), 0.38);
+    if (!this.on || !this.seen) { this.x = this.y = 0; return; } const wrap = (v: number) => v - 2 * Math.PI * Math.round(v / (2 * Math.PI)), f = (v: number, range: number) => { const d = 0.025, m = Math.max(0, Math.abs(v) - d) / (range / sens - d); return Math.sign(v) * Math.min(1, Math.pow(m, 1.1)); };
+    this.x = f(this.raw[0] - this.r0, 0.36); this.y = f(wrap(this.t0 - this.raw[1]), 0.28);
   }
 }
