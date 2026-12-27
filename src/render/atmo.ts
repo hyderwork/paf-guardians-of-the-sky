@@ -19,7 +19,7 @@ vec3 skyLut(vec3 d){
 vec3 atmo(vec3 col, vec3 wr){
   float d = length(wr); vec3 v = wr/max(d,1.); float y0 = max(uCam.y,0.), y1 = max(y0+wr.y,0.);
   float dy = (y1-y0)/8200., k = exp(-y0/8200.)*(abs(dy)<1e-3 ? 1. : (1.-exp(-dy))/dy), km = exp(-y0/2300.)*(abs(dy*3.565)<1e-3 ? 1. : (1.-exp(-dy*3.565))/(dy*3.565));
-  vec3 od = (vec3(5.8,13.0,30.0)*1e-6*k*1.15 + vec3(9.5e-6)*uHaze*km*2.2)*d;
+  vec3 od = (vec3(5.8,13.0,30.0)*1e-6*k*.78 + vec3(9.5e-6)*uHaze*km*1.75)*d;
   vec3 T = exp(-od); vec3 h = normalize(vec3(v.x, max(v.y,.012)+.01, v.z));
   vec3 sky = skyLut(h); col = col*T + sky*(1.-T);
   float e = smoothstep(uFar*.72, uFar, length(wr.xz)); return mix(col, sky, e);

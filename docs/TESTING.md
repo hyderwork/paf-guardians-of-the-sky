@@ -1,4 +1,4 @@
-# Testing report, Phase 1, version 0.1.2 (27 December 2026)
+# Testing report, Phase 1, version 0.1.3 (27 December 2026)
 
 ## Passed
 
@@ -10,6 +10,8 @@
 | Standard controls: mouse, keys, touch stick in four directions, simulated tilt sensor, slider, flip, flick to roll, gun pull, automatic take-off and wheels, full screen on and off | Headless Chrome, desktop and emulated phone |
 | Response of Standard at full stick, flight path change after 0.5 s and 1 s: turn 29° and 64°, climb 26° and 56° (0.1.1: turn 1° and 8°, climb 1° and 8°) | Simulation script at 60 steps per second |
 | Random stick movements for 60 simulated minutes in Standard: no crashes | Simulation script |
+| New look and effects at phone and desktop quality: day, night, storm, cockpit, menu, hard turn, explosion with wreckage. No console errors | Screenshots in headless Chrome |
+| Automatic detail steps down on a slow machine without errors | Headless Chrome with software rendering, where the game runs at about 8 frames per second |
 | Reconnect after the socket is cut | Same setup, server mode |
 | Prediction error at 60 updates per second | Near zero metres after 5 s, local network |
 | Menus, solo, free flight, night, storm, results, phone layout | Screenshots in headless Chrome, phone emulated at 844 × 390 |
@@ -25,4 +27,6 @@
 - Two people on two different internet connections, mobile-data networks, cross-country latency.
 - The Vercel function (not deployed yet), and how long direct rooms stay stable.
 - Load, memory use over long sessions, gamepads.
+- Whether the sharper picture holds 60 frames on real phones. One frame at the Low preset costs about a third more than in 0.1.2 on the test machine; automatic detail is there to compensate.
+- Phone vibration.
 - How it sounds. The audio code runs without errors, but nobody has listened to it.

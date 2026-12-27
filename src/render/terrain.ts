@@ -76,7 +76,8 @@ float sbox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.
 float aa(float d, float w){ return 1.-smoothstep(-w,w,d); }
 float cloudShade(vec3 wp){ float t=(uCloud.x+300.-wp.y)/max(uSun.y,.12); if(t<0.) return 1.; vec2 p=wp.xz+uSun.xz*t+uWind; float c=texture2D(uWeather,p/26000.).r*.75+texture2D(uWeather,p/7100.).r*.25; return 1.-.78*smoothstep(1.-uCloud.z-.04,1.-uCloud.z+.14,c); }
 void main(){
-  float dist=length(vWR); vec3 V=-vWR/dist; vec2 uv=vXZ/uSize+.5; vec4 nm=texture2D(uNrm,uv); vec2 nxz=nm.xy*2.-1.; vec3 N=vec3(nxz.x,sqrt(max(.02,1.-dot(nxz,nxz))),nxz.y); float slope=1.-N.y, h=vRaw, ao=nm.z, flow=nm.w; vec3 wp=vec3(vXZ.x,h,vXZ.y);
+  float dist=length(vWR); vec3 V=-vWR/dist; vec2 uv=vXZ/uSize+.5; vec4 nm=texture2D(uNrm,uv); vec2 nxz=nm.xy*2.-1.; vec3 N=vec3(nxz.x,sqrt(max(.02,1.-dot(nxz,nxz))),nxz.y); float slope=1.-N.y, h=vRaw;
+  /* far tiles are coarse: read the true height near water so rivers stay whole */ if(h<uWater+90.&&dist>900.) h=hRaw(vXZ); float ao=nm.z, flow=nm.w; vec3 wp=vec3(vXZ.x,h,vXZ.y);
   float lodN=1.-smoothstep(2500.,9000.,dist), lodF=1.-smoothstep(350.,1600.,dist);
   vec4 d3=texture2D(uDet,vXZ/1730.), d2=texture2D(uDet,vXZ/263.+d3.ba*.05), d4=texture2D(uDet,vXZ/7900.); vec4 d1=vec4(.5);
   // side projections keep cliffs from smearing
@@ -84,6 +85,8 @@ void main(){
   vec2 nx=texture2D(uDetN,wp.zy/310.).rg*2.-1., nz=texture2D(uDetN,wp.xy/310.).rg*2.-1., ny=texture2D(uDetN,vXZ/263.+d3.ba*.05).rg*2.-1.;
   vec3 rn=vec3(0.); rn+=w3.x*vec3(0.,nx.y,nx.x)+w3.z*vec3(nz.x,nz.y,0.)+w3.y*vec3(ny.x,0.,ny.y); vec2 gn=vec2(0.);
   { float k=1.-smoothstep(1500.,5200.,dist); if(k>0.){ vec4 a=texture2D(uDetN,wp.zy/97.), b=texture2D(uDetN,wp.xy/97.), c=texture2D(uDetN,vXZ/91.); rn+=k*.9*(w3.x*vec3(0.,a.y*2.-1.,a.x*2.-1.)+w3.z*vec3(b.x*2.-1.,b.y*2.-1.,0.)+w3.y*vec3(c.x*2.-1.,0.,c.y*2.-1.)); float r2=dot(w3,vec3(texture2D(uDet,wp.zy/97.).r,texture2D(uDet,vXZ/91.).r,texture2D(uDet,wp.xy/97.).r)); rk=mix(rk,r2,.5*k); } }
+  // crags big enough to read from kilometres away
+  { float k=1.-smoothstep(9000.,26000.,dist); if(k>0.){ vec2 a=texture2D(uDetN,wp.zy/1270.+.3).rg*2.-1., b=texture2D(uDetN,wp.xy/1270.+.6).rg*2.-1., c=texture2D(uDetN,vXZ/1510.).rg*2.-1.; rn+=k*1.15*(w3.x*vec3(0.,a.y,a.x)+w3.z*vec3(b.x,b.y,0.)+w3.y*vec3(c.x,0.,c.y)); float r3=dot(w3,vec3(texture2D(uDet,wp.zy/1270.+.3).r,texture2D(uDet,vXZ/1510.).r,texture2D(uDet,wp.xy/1270.+.6).r)); rk=mix(rk,r3,.38); } }
   #if OCT > 1
     if(lodF>0.){ vec4 a=texture2D(uDetN,wp.zy/43.), b=texture2D(uDetN,wp.xy/43.), c=texture2D(uDetN,vXZ/37.); rn+=lodF*.75*(w3.x*vec3(0.,a.y*2.-1.,a.x*2.-1.)+w3.z*vec3(b.x*2.-1.,b.y*2.-1.,0.)+w3.y*vec3(c.x*2.-1.,0.,c.y*2.-1.)); d1=texture2D(uDet,vXZ/37.); gn=(texture2D(uDetN,vXZ/13.).ba*2.-1.)*lodF; rk=mix(rk,dot(w3,vec3(texture2D(uDet,wp.zy/43.).r,d1.r,texture2D(uDet,wp.xy/43.).r)),.4*lodF); }
   #endif
@@ -93,18 +96,23 @@ void main(){
   float ice=smoothstep(.42,.6,flow)*smoothstep(3300.,3900.,h)*(1.-smoothstep(.05,.16,slope));
   float rockW=smoothstep(.13,.30,slope+(d2.b-.5)*.12), veg=(1.-smoothstep(2500.,3500.,h+(d3.b-.5)*1300.+N.z*-300.))*(1.-smoothstep(.2,.42,slope+(d2.g-.4)*.1));
   float strata=texture2D(uDet,vec2(wp.y/520.+d3.a*.35+wp.x/9000.,wp.x/21000.)).a;
-  vec3 rockC=mix(vec3(.105,.094,.085),vec3(.265,.23,.195),smoothstep(.2,.85,rk*.25+strata*.55+d4.g*.3)); rockC=mix(rockC,vec3(.19,.125,.085),smoothstep(.55,.8,d4.b)*.5); rockC*=.78+.46*rk;
-  vec3 scree=mix(vec3(.20,.18,.155),vec3(.31,.28,.24),d2.g)*(.8+.4*d1.g); vec3 grass=mix(vec3(.085,.088,.034),vec3(.19,.165,.075),d2.b*.8+d3.a*.5-.2)*(.75+.5*d1.b);
+  vec3 rockC=mix(vec3(.105,.094,.085),vec3(.265,.23,.195),smoothstep(.2,.85,rk*.25+strata*.55+d4.g*.3)); rockC=mix(rockC,vec3(.19,.125,.085),smoothstep(.55,.8,d4.b)*.5); rockC*=.42+1.05*rk*rk+.32*rk; rockC*=mix(.62,1.12,smoothstep(.35,.95,ao));
+  vec3 scree=mix(vec3(.17,.155,.135),vec3(.33,.30,.26),d2.g*.6+d4.g*.45)*(.72+.5*d1.g); vec3 grass=mix(vec3(.085,.088,.034),vec3(.19,.165,.075),d2.b*.8+d3.a*.5-.2)*(.75+.5*d1.b);
   float forest=smoothstep(.46,.58,d3.b*.6+d2.a*.45)*smoothstep(1560.,1750.,h)*(1.-smoothstep(2900.,3400.,h))*(1.-smoothstep(.26,.44,slope)); vec3 fc=mix(vec3(.014,.026,.012),vec3(.035,.052,.02),d1.b*.6+d2.g*.4);
   vec3 alb=mix(mix(scree,grass,veg),rockC,rockW); alb=mix(alb,fc,forest*.88*veg);
   // terraced fields on the valley floor
   float fld=valley*(1.-smoothstep(.012,.035,slope))*smoothstep(1470.,1476.,h)*smoothstep(.44,.52,d4.b*.5+d3.a*.5);
-  if(fld>.01){ vec2 q=vXZ*mat2(.92,-.39,.39,.92)/vec2(115.,64.)+d3.ba*.45; vec2 id=floor(q), fq=abs(fract(q)-.5); float r=h21(id); vec3 fcol=r<.33?vec3(.065,.105,.026):r<.62?vec3(.155,.15,.05):r<.82?vec3(.21,.16,.095):vec3(.045,.08,.022); fcol*=.85+.3*texture2D(uDet,vXZ/19.).b; float edge=smoothstep(.44,.485,max(fq.x,fq.y)); fcol=mix(fcol,vec3(.03,.045,.016),edge); alb=mix(alb,fcol,fld*.93); }
+  if(fld>.01){ bool alt=d4.r>.47; vec2 q=(alt?vXZ*mat2(.92,-.39,.39,.92):vXZ*mat2(.55,.835,-.835,.55))/vec2(260.,170.)+d3.ba*.5; vec2 id=floor(q), f=fract(q); float r0=h21(id+(alt?0.:57.)), w0=260., w1=170.;
+    /* split every plot at random, so no two neighbours match */ float nx=r0<.3?1.:r0<.72?2.:3.; float cx=min(floor(f.x*nx),nx-1.); f.x=fract(f.x*nx); w0/=nx; id=id*7.+vec2(cx,0.); float r1=h21(id+11.), ny=r1<.4?1.:r1<.8?2.:4.; float cy=min(floor(f.y*ny),ny-1.); f.y=fract(f.y*ny); w1/=ny; id+=vec2(0.,cy*3.+.5); float r=h21(id+3.7), r2=h21(id+19.3);
+    vec3 fcol=r<.32?vec3(.066,.108,.03):r<.54?vec3(.125,.135,.05):r<.7?vec3(.21,.17,.095):r<.84?vec3(.15,.12,.08):vec3(.04,.072,.024); fcol*=.78+.44*r2; fcol=mix(fcol,grass*1.1,.16); vec4 dl=texture2D(uDet,vXZ/47.); fcol*=.78+.45*dl.b;
+    float near=1.-smoothstep(500.,1500.,dist); if(near>0.) fcol*=1.-near*.22*smoothstep(.3,-.3,sin((r2>.5?f.x*w0:f.y*w1)*2.4));
+    vec2 e=min(f,1.-f)*vec2(w0,w1); float ed=min(e.x,e.y), fw=max(1.,dist*.0011), edge=1.-smoothstep(1.6,3.2+fw,ed); float tree=edge*smoothstep(.45,.62,texture2D(uDet,vXZ/61.).g+(r1-.5)*.35); fcol=mix(fcol,vec3(.09,.082,.055),edge*.45); fcol=mix(fcol,vec3(.016,.026,.011),tree*.9); alb=mix(alb,fcol,fld*.9); }
+  /* a few roads that wander along the valley floor */ if(valley>.05&&dist<16000.){ float nn=textureLod(uDet,vXZ/9300.,5.).a; float gr=length(vec2(dFdx(nn),dFdy(nn)))+1e-6, px=length(fwidth(vXZ))*.7, wd=max(5.,px); float md=abs(nn-.5)/gr*px; float tr=(1.-smoothstep(wd*.6,wd*1.3,md))*min(1.,7./wd+.25); alb=mix(alb,vec3(.23,.21,.17),tr*valley*(1.-smoothstep(.02,.07,slope))*.8*(1.-smoothstep(8000.,16000.,dist))); }
   float shore=1.-smoothstep(uWater+1.,uWater+9.,h); alb=mix(alb,vec3(.34,.315,.27)*(.7+.5*d1.g),shore);
   vec3 snowC=mix(vec3(.78,.82,.88),vec3(.9,.92,.95),d2.b); vec3 iceC=mix(vec3(.42,.5,.56),vec3(.3,.28,.26),smoothstep(.35,.75,texture2D(uDet,vec2(vXZ.x/900.,vXZ.y/900.)+d3.ba*.3).r)); snowC=mix(snowC,iceC,ice*.65);
   float sW=max(snow,ice*.8); alb=mix(alb,snowC,sW);
   float rough=mix(.95,.55,sW), spec=.02+.02*sW;
-  float nk=mix(1.35,.25,sW)*mix(.35,1.,max(rockW,.2)); N=normalize(N+rn*nk*mix(.45,1.,lodN)*(1.-valley*.75)+vec3(gn.x,0.,gn.y)*.55*(1.-rockW)*(1.-sW*.6));
+  float nk=mix(1.6,.3,sW)*mix(.35,1.,max(rockW,.2)); N=normalize(N+rn*nk*mix(.45,1.,lodN)*(1.-valley*.75)+vec3(gn.x,0.,gn.y)*.55*(1.-rockW)*(1.-sW*.6));
 
   // air base (fictional layout) painted analytically so it stays sharp and never z-fights
   float base=0.;
@@ -124,7 +132,7 @@ void main(){
   float sun=max(dot(N,uSun),0.), sh=texture2D(uShadow,uv).r*cloudShade(wp);
   // soft aircraft shadow from its top-view silhouette
   for(int i=0;i<2;i++){ if((i==0?uPlOn.x:uPlOn.y)<.5) continue; vec3 o=(uPl[i]*vec4(vWR,1.)).xyz, l=mat3(uPl[i])*uSun; if(abs(l.y)>.05){ float t=-o.y/l.y; if(t>0.&&t<900.){ vec2 q=(o+l*t).xz*vec2(1.,-1.)/17.+.5; if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))) sh*=1.-textureLod(uSil,q,clamp(log2(1.+t*.16),0.,6.)).r*.95*(1.-smoothstep(300.,900.,t)); } } }
-  vec3 amb=mix(uAmbDn,uAmbUp,.5+.5*N.y)*ao*mix(.72,1.,smoothstep(.0,.5,rk+sW));
+  vec3 amb=1.35*mix(uAmbDn,mix(uAmbUp,vec3(dot(uAmbUp,vec3(.33))),.3),.5+.5*N.y)*ao*mix(.6,1.,smoothstep(.0,.55,rk+sW));
   vec3 col=alb/PI*(uSunCol*sun*sh+amb); vec3 Hh=normalize(V+uSun); float ndh=max(dot(N,Hh),0.), a2=rough*rough*rough*rough; float D=a2/(PI*pow(ndh*ndh*(a2-1.)+1.,2.)); col+=uSunCol*sun*sh*D*spec*.25/max(.25,dot(N,V));
   // water
   float wt=1.-smoothstep(uWater-1.2,uWater+.4,h);

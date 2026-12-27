@@ -9,6 +9,7 @@
 - In 1v1 each pilot picks a control scheme. Standard and Advanced turn far harder than the Simulator models, so agree on one for a fair duel.
 - Standard controls follow the published descriptions of modern mobile air-combat games. They are not a copy of any game's code or tuning.
 - Standard limits climb and dive to about 75°. Use Advanced for loops.
+- Clouds are softer on the Low and Medium presets, and small distant ones can look blob-like.
 - Ctrl+W can close the tab outside full screen.
 - The world repeats every 49 km, and buildings have no collision.
 - Only one online mode, 1v1. Accounts, friends, campaign, more aircraft and the rest belong to later phases.

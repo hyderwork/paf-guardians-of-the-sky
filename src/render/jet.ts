@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { P3, at, box, cap, curve, cyl, loft, merge, mirrorX } from './geo';
 import { UV, flagTex, jetTextures, roundelTex, textTex } from './jet-tex';
 import { applyAtmo } from './atmo';
+import { AO } from './jet-ao';
 
 // JF-17 Block III inspired fighter, modelled from scratch as lofted surfaces.
 // Axes: -Z nose, +Y up, +X right wing. Units are metres.
@@ -57,7 +58,7 @@ export interface JetParts { root: THREE.Group; ext: THREE.Group; canopy: THREE.G
 export interface JetVisual { pitch: number; roll: number; yaw: number; gear: number; flap: number; brake: number; ab: number; eng: number; canopy: number; damage: number; ground: boolean; speed: number; missiles: number; night: number }
 
 let geoCache: ReturnType<typeof buildGeo> | null = null;
-function buildGeo() {
+export function buildGeo(bake = false) {
   const seg = 48, rings: P3[][] = [], zs: number[] = [];
   for (let i = 0; i <= 92; i++) { const t = i / 92; zs.push(-7.32 + 13.47 * (t < 0.12 ? t * t * 4.2 + t * 0.495 : t)); }
   zs.sort((a, b) => a - b);
@@ -82,11 +83,11 @@ function buildGeo() {
   lx.push([[0.45, 0.235, 0.6], [1.6, 0.232, 0.6], [1.7, 0.2, 0.62], [1.6, 0.15, 0.6], [0.45, 0.15, 0.6]]);
   const lerx = crease(loft(lx, { closed: true, uv: (_r, _s, p) => UV.wing(p[0], p[2]), flip: true }));
   const wuv = (p: P3) => UV.wing(p[0], p[2]);
-  const wing = merge([panel(WING, 0, 0.78, 0, 1, wuv), panel(WING, 0.78, 1, 0.9, 1, wuv), panel(WING, 0.78, 1, 0, 0.1, wuv)]);
+  const wing = merge([panel(WING, 0, 0.792, 0, 1, wuv), panel(WING, 0.78, 1, 0.893, 1, wuv), panel(WING, 0.78, 1, 0, 0.107, wuv)]);
   const flap = panel(WING, 0.785, 1, 0.105, 0.5, wuv), ail = panel(WING, 0.785, 1, 0.505, 0.895, wuv);
   const stab = panel(STAB, 0, 1, 0, 1, (p) => UV.stab(p[0], p[2]));
   const fuv = (p: P3) => UV.fin(p[2], p[1]);
-  const fin = merge([panel(FIN, 0, 0.72, 0, 1, fuv, true), panel(FIN, 0.72, 1, 0.9, 1, fuv, true), panel(FIN, 0.72, 1, 0, 0.17, fuv, true)]), rud = panel(FIN, 0.725, 1, 0.175, 0.895, fuv, true);
+  const fin = merge([panel(FIN, 0, 0.732, 0, 1, fuv, true), panel(FIN, 0.72, 1, 0.893, 1, fuv, true), panel(FIN, 0.72, 1, 0, 0.177, fuv, true)]), rud = panel(FIN, 0.725, 1, 0.175, 0.895, fuv, true);
   const finRoot = loft(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return ring(0.02 + 0.13 * S(t * PI * 0.9), 0.95 + 0.0 * t, 0.4, 2, 2.2 + t * 4.4, 14); }), { uv: (_r, s, p) => UV.fus(p[2], 0.4 + s * 0.2), flip: false, caps: true });
   const pod = loft([[5.5, 0.01], [5.62, 0.07], [6, 0.095], [6.6, 0.095], [6.85, 0.06], [6.95, 0.02]].map(([z, r]) => ring(r, 3.13 + r, 3.13 - r, 2, z, 14)), { uv: () => UV.flat, flip: false });
   const chute = loft([[4.9, 0.05], [5.4, 0.2], [6.3, 0.21], [6.75, 0.19], [6.85, 0.1]].map(([z, r]) => ring(r, 0.72 + r, 0.72 - r, 2.2, z, 18)), { uv: (_r, s, p) => UV.fus(p[2], 0.4 + s * 0.2), flip: false, caps: true });
@@ -112,19 +113,21 @@ function buildGeo() {
   const bow = (z: number, w: number) => loft([cr(z - w, 0.004), cr(z - w, 0.016), cr(z + w, 0.016), cr(z + w, 0.004)], { closed: false, flip: false });
   const sill = (z0: number, z1: number): THREE.BufferGeometry => { const l: P3[][] = []; for (let i = 0; i <= 20; i++) { const z = z0 + ((z1 - z0) * i) / 20, c = cr(z, 0.012), n = c.length; l.push([c[0], c[1]].map((p) => [p[0] + 0.006, p[1], p[2]])); void n; } const g = loft(l, { closed: false, flip: false }); return merge([g, mirrorX(g)]); };
   const frameB = merge([bow(-4.84, 0.035), bow(-2.5, 0.06), sill(-4.86, -2.45)]), frameF = merge([bow(-4.9, 0.02), sill(-5.6, -4.9)]);
+  const parts = { body, flap, ail, stab, rud, nozzle };
+  if (!bake) { let o = 0; const raw = atob(AO); for (const g of Object.values(parts)) { const n = g.getAttribute('position').count, a = new Float32Array(n); if (o + n <= raw.length) for (let i = 0; i < n; i++) a[i] = raw.charCodeAt(o + i) / 255; o += n; g.setAttribute('occ', new THREE.BufferAttribute(a, 1)); } }
   return { body, dark, flap, ail, stab, rud, nozzle, inner, flameHolder, disc, glassF, glassB, frameB, frameF };
 }
 function toIdx(g: THREE.BufferGeometry) { if (g.index) return g; const n = g.getAttribute('position').count; const c = g.clone(); c.setIndex(Array.from({ length: n }, (_, i) => i)); return c; }
 
 export function paintMaterial(skin: number, texSize: number): THREE.MeshStandardMaterial {
   const t = jetTextures(texSize), sk = SKINS[skin];
-  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughnessMap: t.rough, roughness: 0.82, metalness: 0.28, normalScale: new THREE.Vector2(0.8, 0.8) });
+  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughnessMap: t.rough, roughness: 0.74, metalness: 0.18, normalScale: new THREE.Vector2(0.7, 0.7) });
   const u = { cA: { value: new THREE.Color(sk.a) }, cB: { value: new THREE.Color(sk.b) }, cC: { value: new THREE.Color(sk.c) }, uDmg: { value: 0 } }; m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec3 vObjN; uniform vec3 uPiv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vObjN = normal;').replace('uniform vec3 uPiv;', '');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec3 vObjN; attribute float occ; varying float vOcc; uniform vec3 uPiv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vObjN = normal; vOcc = occ;').replace('uniform vec3 uPiv;', '');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vObj; varying vec3 vObjN; uniform vec3 cA, cB, cC; uniform float uDmg;
+      varying vec3 vObj; varying vec3 vObjN; varying float vOcc; uniform vec3 cA, cB, cC; uniform float uDmg;
       float h3(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float n3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <map_fragment>', `
@@ -133,11 +136,13 @@ export function paintMaterial(skin: number, texSize: number): THREE.MeshStandard
       float cm = smoothstep(.47,.53, n3(op*.72+3.1)*.72 + n3(op*1.9)*.28);
       vec3 paint = mix(cA, cB, cm); paint = mix(paint, cC, smoothstep(-.15,-.55, vObjN.y + n3(op*1.3)*.25-.12));
       vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb = paint * tx.rgb * (0.93+.14*n3(vObj*vec3(3.,3.,1.2)));
+      diffuseColor.rgb *= 1. - .35 * vOcc * vOcc; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.74,.7,.66), .55 * smoothstep(.35,.75, n3(vec3(vObj.x*5.,vObj.y*5.,vObj.z*.7))*.65+n3(vObj*9.)*.35));
       float soot = uDmg * smoothstep(.45,.8, n3(vObj*1.7+9.)*.7+n3(vObj*6.)*.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02), soot*.92);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + soot*.3, .2, 1.);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + soot*.3, .2, 1.);')
+      .replace('#include <aomap_fragment>', '{ float ao = 1. - vOcc; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directSpecular *= mix(.4, 1., ao); }');
     applyAtmo(sh);
   };
-  m.customProgramCacheKey = () => 'paint3';
+  m.customProgramCacheKey = () => 'paint4';
   return m;
 }
 
@@ -156,12 +161,12 @@ function buildPilot(): THREE.Group {
   return g;
 }
 function missileGeo(): THREE.BufferGeometry {
-  const b = loft([[-1.45, 0.004], [-1.4, 0.04], [-1.3, 0.06], [-1.15, 0.0635], [1.4, 0.0635], [1.45, 0.05]].map(([z, r]) => ring(r, r, -r, 2, z, 14)), { caps: true }), f: THREE.BufferGeometry[] = [b];
+  const b = loft([[-1.45, 0.004], [-1.4, 0.04], [-1.3, 0.06], [-1.15, 0.0635], [-1.11, 0.0635], [1.4, 0.0635], [1.45, 0.05]].map(([z, r]) => ring(r, r, -r, 2, z, 14)), { caps: true }), f: THREE.BufferGeometry[] = [b];
   for (let i = 0; i < 4; i++) { const a = PI / 4 + (i * PI) / 2; f.push(at(new THREE.BoxGeometry(0.2, 0.008, 0.16), C(a) * 0.14, S(a) * 0.14, -0.85, 0, 0, a)); f.push(at(new THREE.BoxGeometry(0.24, 0.01, 0.34), C(a) * 0.17, S(a) * 0.17, 1.25, 0, 0, a)); }
-  return merge(f);
+  const g = merge(f), p = g.getAttribute('position'), c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const z = p.getZ(i), rr = Math.hypot(p.getX(i), p.getY(i)); const k = rr > 0.075 ? [0.33, 0.34, 0.35] : z < -1.36 ? [0.015, 0.016, 0.02] : z < -1.12 ? [0.2, 0.2, 0.21] : z > 1.42 ? [0.03, 0.03, 0.03] : [0.42, 0.43, 0.43]; c.set(k, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
 }
 let misGeo: THREE.BufferGeometry | null = null;
-export const missileMesh = () => { misGeo ??= missileGeo(); return new THREE.Mesh(misGeo, std({ color: 0xc4c8ca, roughness: 0.45, metalness: 0.15 })); };
+export const missileMesh = () => { misGeo ??= missileGeo(); return new THREE.Mesh(misGeo, std({ color: 0xffffff, vertexColors: true, roughness: 0.5, metalness: 0.15 })); };
 
 export const EYE = new THREE.Vector3(0, 0.83, -4.02);
 export const canopyBow = () => { geoCache ??= buildGeo(); return geoCache.frameB; };
@@ -195,7 +200,7 @@ export function buildJet(skin: number, texSize = 2048): JetParts {
   mesh(merge([tank, at(box(0.9, 0.012, 0.4), 0, -1.36, 2.4)]), std({ color: SKINS[skin].c, roughness: 0.6, metalness: 0.2 }));
   const missiles: THREE.Object3D[] = []; for (const [x, y, z] of [[4.66, 0.1, 2.0], [-4.66, 0.1, 2.0], [3.1, -0.39, 1.55], [-3.1, -0.39, 1.55]]) { const m = missileMesh(); m.castShadow = true; m.position.set(x, y, z); ext.add(m); missiles.push(m); }
   // decals
-  const dm = (t: THREE.Texture, o = 0.9) => { const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: o, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }); m.onBeforeCompile = applyAtmo; return m; };
+  const dm = (t: THREE.Texture, o = 0.82) => { const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: o, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }); m.onBeforeCompile = applyAtmo; return m; };
   const quad = (t: THREE.Texture, w: number, h: number, p: P3, r: P3, o?: number) => { const k = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dm(t, o)); k.position.set(...p); k.rotation.set(...r, 'YXZ'); k.receiveShadow = true; k.renderOrder = 1; ext.add(k); };
   const fl = flagTex(), rn = roundelTex(), ser = textTex(SKINS[skin].serial), nm = textTex('GUARDIANS', 'rgba(35,40,46,.7)', '700 74px "Arial Narrow",Arial,sans-serif');
   const fx = (y: number, z: number) => { const e = (y - FIN.r[1]) / (FIN.t[1] - FIN.r[1]), a = FIN.r[2] + (FIN.t[2] - FIN.r[2]) * e, b = FIN.r[3] + (FIN.t[3] - FIN.r[3]) * e, c = (z - a) / (b - a); return (FIN.th * (b - a) * Math.pow(Math.max(0, 1 - (2 * c - 1) ** 2), 0.72)) / 2 + 0.012; };
