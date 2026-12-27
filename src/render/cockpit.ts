@@ -39,7 +39,7 @@ export class Cockpit {
     this.flood.position.set(0, 0.75, -4.4); this.root.add(this.flood); this.cam.position.copy(EYE);
   }
   update(s: CockpitState, vis: JetVisual, dt: number, t: number, night: number) {
-    this.jet.update(vis, dt, t); this.stick.rotation.set(s.stick[0] * 0.2, 0, -s.stick[1] * 0.22); this.thr.position.z = -4.12 - s.thr * 0.13; this.flood.intensity = night * 0.05; this.screenM.color.setScalar(0.35 + (1 - night) * 7); this.lampM.color.setRGB(0, 0.02 + 0.3 * night, 0.01 + 0.12 * night);
+    this.jet.update(vis, dt, t); this.stick.rotation.set(s.stick[0] * 0.2, 0, -s.stick[1] * 0.22); this.thr.position.z = -4.12 - s.thr * 0.13; this.flood.intensity = night * 0.028; this.screenM.color.setScalar(0.35 + (1 - night) * 7); this.lampM.color.setRGB(0, 0.02 + 0.3 * night, 0.01 + 0.12 * night);
     if (t - this.last > 0.09 || t < this.last) { this.last = t; this.draw(s, t); this.tex.needsUpdate = true; }
   }
   private draw(s: CockpitState, t: number) {

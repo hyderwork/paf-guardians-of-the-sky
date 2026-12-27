@@ -8,7 +8,7 @@ export class Controls {
   down = new Set<string>(); active = false; p = 0; r = 0; y = 0; thr = 0.75; ab = false; gear = false; flaps = false; lookX = 0; lookY = 0; looking = false; ejectT = 0; pulse = 0; touch = { on: false, x: 0, y: 0, stick: false, fire: false, brake: false, thr: -1, yaw: 0 }; private mx = 0; private my = 0; private padPrev: boolean[] = []; private lmb = false; on: (a: Act) => void = () => {}; score = false; private lookHold = 0;
   constructor(private el: HTMLElement, public prefs: Prefs) {
     addEventListener('keydown', (e) => {
-      if (!this.active) return; const t = e.target as HTMLElement; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return; const c = e.code; if (c === 'Escape') { this.on('pause'); return; }
+      if (!this.active) return; const t = e.target as HTMLElement; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return; const c = e.code; if (c === 'Escape') { e.stopImmediatePropagation(); this.on('pause'); return; }
       const k = this.prefs.keys; if (Object.values(k).includes(c) || ['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c) || e.ctrlKey) e.preventDefault(); if (e.repeat) return; this.down.add(c);
       if (c === k.cam) this.on('cam'); else if (c === k.map) this.on('map'); else if (c === k.nv) this.on('nv'); else if (c === k.radar) this.on('radar'); else if (c === k.chat) this.on('chat'); else if (c === k.ab) this.ab = !this.ab; else if (c === k.gear) this.gear = !this.gear; else if (c === k.flaps) this.flaps = !this.flaps; else if (c === k.missile) this.hit(F.MISSILE); else if (c === k.target) this.hit(F.NEXT); else if (c === k.flare) this.hit(F.FLARE);
     }, { passive: false });

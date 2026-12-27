@@ -220,7 +220,7 @@ export function buildJet(skin: number, texSize = 2048): JetParts {
     update(v, dt, t) {
       const k = 1 - Math.exp(-dt * 14); cur.p += (v.pitch - cur.p) * k; cur.r += (v.roll - cur.r) * k; cur.y += (v.yaw - cur.y) * k;
       sR.set(cur.p * 0.3 + cur.r * 0.1 + 0.02); sL.set(-(cur.p * 0.3 - cur.r * 0.1 + 0.02)); aiR.set(cur.r * 0.32 - v.flap * 0.12); aiL.set(-(-cur.r * 0.32 - v.flap * 0.12)); flR.set(cur.r * 0.14 - v.flap * 0.5); flL.set(-(-cur.r * 0.14 - v.flap * 0.5)); rd.set(cur.y * -0.35);
-      hot.emissiveIntensity = 0.15 * v.eng + 5 * v.ab; glow.color.setRGB(0.5 * v.eng + 16 * v.ab, 0.12 * v.eng + 6.5 * v.ab, 0.03 * v.eng + 2.6 * v.ab);
+      hot.emissiveIntensity = 0.05 * v.eng + 5 * v.ab; { const e = v.eng * v.eng * 0.16; glow.color.setRGB(e + 16 * v.ab, e * 0.25 + 6.5 * v.ab, e * 0.06 + 2.6 * v.ab); };
       canopy.rotation.x = v.canopy * 0.75;
       const g = v.gear, up = 1 - g; nose.rotation.x = up * 1.55; nose.visible = g > 0.02; for (const m of mains) { m.g.rotation.set(up * -1.2, 0, m.s * -up * 0.6); m.g.visible = g > 0.02; }
       const dO = Math.min(1, g * 2.2); doors.forEach((d) => (d.m.rotation.z = -d.s * dO * 1.5)); brk.forEach((b) => (b.g.rotation.y = b.s * v.brake * 0.85));

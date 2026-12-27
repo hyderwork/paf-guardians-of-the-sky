@@ -13,7 +13,7 @@ export class Pipeline {
     A.uWeather.value = tex.weather;
     this.cloudM = pass(CLOUD_FS, { ...A, uDepth: { value: null }, uCloud3: { value: tex.cloud }, uIPV: { value: new THREE.Matrix4() }, uNF: { value: new THREE.Vector2() }, uFwd: { value: new THREE.Vector3() }, uFrame: { value: 0 }, uHist: { value: null }, uPrev: { value: new THREE.Matrix4() }, uBlend: { value: 0 }, uRes: { value: new THREE.Vector2() }, uDens: { value: 1 } }, { defines: { STEPS: 40 } });
     this.compM = pass('varying vec2 vUv; uniform sampler2D tC; void main(){ gl_FragColor=texture2D(tC,vUv); }', { tC: { value: null } }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendEquation: THREE.AddEquation });
-    this.downM = pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first; vec3 s(vec2 o){ vec3 c=texture2D(t,vUv+o*px).rgb; if(first>.5) c/=1.+max(c.r,max(c.g,c.b))*.06; return c; } void main(){ vec3 c=s(vec2(0.))*.125+(s(vec2(-1.,-1.))+s(vec2(1.,-1.))+s(vec2(-1.,1.))+s(vec2(1.,1.)))*.125+(s(vec2(-2.,0.))+s(vec2(2.,0.))+s(vec2(0.,-2.))+s(vec2(0.,2.)))*.0625+(s(vec2(-2.,-2.))+s(vec2(2.,-2.))+s(vec2(-2.,2.))+s(vec2(2.,2.)))*.03125; gl_FragColor=vec4(min(c,vec3(400.)),1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
+    this.downM = pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first; vec3 s(vec2 o){ vec3 c=max(texture2D(t,vUv+o*px).rgb,vec3(0.)); if(first>.5) c/=1.+max(c.r,max(c.g,c.b))*.06; return c; } void main(){ vec3 c=s(vec2(0.))*.125+(s(vec2(-1.,-1.))+s(vec2(1.,-1.))+s(vec2(-1.,1.))+s(vec2(1.,1.)))*.125+(s(vec2(-2.,0.))+s(vec2(2.,0.))+s(vec2(0.,-2.))+s(vec2(0.,2.)))*.0625+(s(vec2(-2.,-2.))+s(vec2(2.,-2.))+s(vec2(-2.,2.))+s(vec2(2.,2.)))*.03125; gl_FragColor=vec4(min(c,vec3(400.)),1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
     this.upM = pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float k; void main(){ vec3 c=texture2D(t,vUv).rgb*4.; c+=(texture2D(t,vUv+vec2(px.x,0.)).rgb+texture2D(t,vUv-vec2(px.x,0.)).rgb+texture2D(t,vUv+vec2(0.,px.y)).rgb+texture2D(t,vUv-vec2(0.,px.y)).rgb)*2.; c+=texture2D(t,vUv+px).rgb+texture2D(t,vUv-px).rgb+texture2D(t,vUv+vec2(px.x,-px.y)).rgb+texture2D(t,vUv+vec2(-px.x,px.y)).rgb; gl_FragColor=vec4(c/16.*k,1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.finalM = pass(FINAL_FS, { t: { value: null }, b: { value: null }, uExp: { value: 1 }, uBloom: { value: 0.05 }, uT: { value: 0 }, uG: { value: 0 }, uHurt: { value: 0 }, uNV: { value: 0 }, uHeat: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uAsp: { value: 1 }, uFade: { value: 0 }, uRain: { value: 0 }, uFilt: { value: 0 } });
     this.fxaaM = pass(FXAA_FS, { t: { value: null }, px: { value: new THREE.Vector2() } });
@@ -28,7 +28,7 @@ export class Pipeline {
   private dispose() { this.main?.depthTexture?.dispose(); this.main?.dispose(); this.ldr?.dispose(); for (const t of [...this.c, ...this.mips]) t.dispose(); this.c = []; this.mips = []; }
   /** forget the previous frame after a camera cut */
   cut() { this.frame = 0; }
-  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, fx: THREE.Scene, inside: { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null, toScreen = true) {
+  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, near: THREE.Scene, fx: THREE.Scene, inside: { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null, toScreen = true) {
     const r = this.r, vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     r.setRenderTarget(this.main); r.autoClear = false; r.clear(true, true, false); r.render(scene, cam);
     if (this.cloudsOn) {
@@ -36,7 +36,7 @@ export class Pipeline {
       this.blit.draw(this.cloudM, this.c[this.ci]); this.compM.uniforms.tC.value = this.c[this.ci].texture; this.ci = 1 - this.ci; r.setRenderTarget(this.main); this.blit.draw(this.compM, this.main);
     }
     this.prevVP.copy(vp); this.frame++;
-    r.setRenderTarget(this.main); r.render(fx, cam); if (inside) { r.clearDepth(); r.render(inside.scene, inside.cam); }
+    r.setRenderTarget(this.main); r.render(near, cam); r.setRenderTarget(this.main); r.render(fx, cam); if (inside) { r.clearDepth(); r.render(inside.scene, inside.cam); }
     let src = this.main.texture; if (this.q.bloom) {
       for (let i = 0; i < this.mips.length; i++) { const m = this.mips[i]; this.downM.uniforms.t.value = src; this.downM.uniforms.px.value.set(i ? 1 / this.mips[i - 1].width : 1 / this.w, i ? 1 / this.mips[i - 1].height : 1 / this.h); this.downM.uniforms.first.value = i ? 0 : 1; this.blit.draw(this.downM, m); src = m.texture; }
       for (let i = this.mips.length - 1; i > 0; i--) { this.upM.uniforms.t.value = this.mips[i].texture; this.upM.uniforms.px.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); this.upM.uniforms.k.value = 0.8; this.blit.draw(this.upM, this.mips[i - 1]); }
@@ -70,7 +70,7 @@ void main(){
   }
   float md=ws>0.?wd/ws:9000.; vec3 wr=d*md; if(ws>0.){ vec3 fogged=atmo(L/max(1e-4,1.-T),wr); L=fogged*(1.-T); }
   vec4 o=vec4(min(L,vec3(200.)),T);
-  if(uBlend>0.){ vec4 pc=uPrev*vec4(uCam+d*min(md,maxT),1.); vec2 pu=pc.xy/pc.w*.5+.5; if(pc.w>0.&&all(greaterThan(pu,vec2(0.)))&&all(lessThan(pu,vec2(1.)))){ vec4 hs=texture2D(uHist,pu); float df=abs(hs.a-o.a); float k=uBlend*(1.-.35*smoothstep(.45,1.,df)); if(maxT<1e5) k=min(k,.8); o=mix(o,hs,k); } }
+  if(uBlend>0.){ vec4 pc=uPrev*vec4(uCam+d*min(md,maxT),1.); vec2 pu=pc.xy/pc.w*.5+.5; if(pc.w>0.&&all(greaterThan(pu,vec2(0.)))&&all(lessThan(pu,vec2(1.)))){ vec4 hs=texture2D(uHist,pu); float df=abs(hs.a-o.a); float k=uBlend*(1.-.35*smoothstep(.45,1.,df)); if(maxT<1e5) k=min(k,.8); if(maxT<2500.) k=0.; o=mix(o,hs,k); } }
   gl_FragColor=o;
 }`;
 
@@ -80,7 +80,7 @@ float hs(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y); }
 vec3 agx(vec3 c){ const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104); const mat3 I=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
   c=M*c; c=clamp((log2(max(c,1e-10))+12.47393)/(4.026069+12.47393),0.,1.); vec3 x2=c*c,x4=x2*x2; c=15.5*x4*x2-40.14*x4*c+31.96*x4-6.868*x2*c+.4298*x2+.1191*c-.00232; float l=dot(c,vec3(.2126,.7152,.0722)); c=pow(max(c,0.),vec3(1.32)); l=pow(max(l,0.),1.32); c=l+(c-l)*1.22; c=I*c; return clamp(c,0.,1.); }
-void main(){ vec2 u=vUv; if(uHeat.z>0.){ vec2 d=(u-uHeat.xy)*vec2(uAsp,1.); float k=exp(-dot(d,d)/(uHeat.w*uHeat.w))*uHeat.z; u+=(vec2(vn(u*vec2(uAsp,1.)*70.+vec2(0.,uT*14.)),vn(u*vec2(uAsp,1.)*64.+vec2(9.,uT*17.)))-.5)*.012*k; }
+void main(){ vec2 u=vUv; if(uHeat.z>0.){ vec2 d=(u-uHeat.xy)*vec2(uAsp,1.); float k=exp(-dot(d,d)/(uHeat.w*uHeat.w))*uHeat.z; u+=(vec2(vn(u*vec2(uAsp,1.)*70.+vec2(0.,uT*14.)),vn(u*vec2(uAsp,1.)*64.+vec2(9.,uT*17.)))-.5)*.0045*k; }
   if(uRain>0.){ vec2 q=u*vec2(uAsp,1.)*vec2(26.,9.); q.y+=uT*2.2+hs(vec2(floor(q.x),3.))*9.; float r=smoothstep(.86,1.,vn(q*vec2(1.,.6))); u+=vec2(0.,r*.007)*uRain; }
   vec3 c=texture2D(t,u).rgb+texture2D(b,u).rgb*uBloom; vec2 v=vUv-.5; float r2=dot(v*vec2(1.,.82),v*vec2(1.,.82)); c*=uExp; c*=1.-r2*.75; c=agx(c);
   if(uFilt>.5&&uFilt<1.5) c=vec3(dot(c,vec3(.3,.59,.11))); else if(uFilt>1.5&&uFilt<2.5) c=c*vec3(1.07,1.,.86)+vec3(.02,.01,0.); else if(uFilt>2.5) c=c*vec3(.88,1.,1.1);

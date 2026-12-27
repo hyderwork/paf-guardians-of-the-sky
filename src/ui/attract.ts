@@ -7,7 +7,7 @@ import { burner } from '../render/fx';
 export class Attract {
   jet: JetParts; b = burner(); g = new THREE.Group(); t = 0; close = 0; tgt = 0; private z = 5200; on = false; private skin = -1; spin = 0;
   constructor(private s: Stage, tex: number) { this.jet = buildJet(0, tex); this.b.mesh.position.copy(this.jet.nozzle); this.g.add(this.b.mesh); }
-  show(v: boolean) { if (v === this.on) return; this.on = v; if (v) { this.s.scene.add(this.jet.root); this.s.fx.add(this.g); this.s.pipe.cut(); } else { this.s.scene.remove(this.jet.root); this.s.fx.remove(this.g); } }
+  show(v: boolean) { if (v === this.on) return; this.on = v; if (v) { this.s.near.add(this.jet.root); this.s.fx.add(this.g); this.s.pipe.cut(); } else { this.jet.root.removeFromParent(); this.s.fx.remove(this.g); } }
   setSkin(i: number) { if (i !== this.skin) { this.skin = i; this.jet.setSkin(i); } }
   frame(dt: number) {
     this.t += dt; this.z -= dt * 165; if (this.z < -21000) { this.z += 49152; this.s.pipe.cut(); } const t = this.t, S = this.s, z = this.z, L = 49152; this.close += (this.tgt - this.close) * Math.min(1, dt * 2.4);
