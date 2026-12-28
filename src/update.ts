@@ -20,9 +20,10 @@ export class Updater {
   /** a new APK is needed: old test versions have no updater inside */
   get apk() { return !!this.info && this.info.shell > SHELL; }
   get news() { return (this.info?.news ?? []).filter((n) => newer(n.v, VERSION)).flatMap((n) => n.items).slice(0, 6); }
-  private async plugin() { return ((window as any).__lu ?? (await import('@capawesome/capacitor-live-update')).LiveUpdate) as typeof import('@capawesome/capacitor-live-update').LiveUpdate; }
+  /** Wrapped in an object on purpose: a Capacitor plugin answers to every name, also `then`, so a promise that hands it over directly never finishes. */
+  private async plugin(): Promise<{ L: typeof import('@capawesome/capacitor-live-update').LiveUpdate }> { return { L: (window as any).__lu ?? (await import('@capawesome/capacitor-live-update')).LiveUpdate }; }
   /** call once the game runs: this keeps the version that is running */
-  async started() { if (!native || SHELL < 2) return; const tried = get('gots-try'); put('gots-try', ''); try { await (await this.plugin()).ready(); } catch (e) { console.warn('update', e); } if (tried && newer(tried.split('-')[0], VERSION)) { put('gots-bad', tried); this.undone = true; } }
+  async started() { if (!native || SHELL < 2) return; const tried = get('gots-try'); put('gots-try', ''); try { const { L } = await this.plugin(); await Promise.race([L.ready(), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { console.warn('update', e); } if (tried && newer(tried.split('-')[0], VERSION)) { put('gots-bad', tried); this.undone = true; } }
   /** looks for a new version, at most every ten minutes unless asked. Says whether the question could be answered. */
   async check(ask = false): Promise<boolean> {
     if (!native || this.busy || this.state === 'loading' || this.state === 'restart') return true; if (!ask && Date.now() - this.last < 6e5) return true; this.busy = true;
@@ -37,7 +38,7 @@ export class Updater {
     if (!this.info || this.state === 'loading' || this.state === 'restart') return; if (this.apk) { window.open(APK, '_blank'); return; }
     const id = this.info.id; this.state = 'loading'; this.part = 0; this.onchange(); let l: { remove(): Promise<void> } | null = null;
     try {
-      const L = await this.plugin(); l = await L.addListener('downloadBundleProgress', (e) => { const p = Math.max(0, Math.min(1, e.downloadedBytes / Math.max(1, e.totalBytes))); if (p >= this.part) { this.part = p; this.onchange(); } });
+      const { L } = await this.plugin(); l = await L.addListener('downloadBundleProgress', (e) => { const p = Math.max(0, Math.min(1, e.downloadedBytes / Math.max(1, e.totalBytes))); if (p >= this.part) { this.part = p; this.onchange(); } });
       const { bundleIds } = await L.getDownloadedBundles(); if (!bundleIds.includes(id)) await L.downloadBundle({ artifactType: 'manifest', bundleId: id, url: `${HOST}api/file?b=${encodeURIComponent(id)}` });
       await L.setNextBundle({ bundleId: id }); this.part = 1; this.state = 'restart'; this.onchange(); put('gots-try', id); await new Promise((r) => setTimeout(r, 700)); await L.reload();
     } catch (e) { console.warn('update', e); put('gots-try', ''); this.state = 'failed'; this.last = 0; this.onchange(); } finally { void l?.remove(); }

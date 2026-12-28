@@ -1,5 +1,12 @@
 [
   {
+    "v": "0.7.1",
+    "items": [
+      "In-app updates work on every phone",
+      "Shark Mouth and other vinyls show their best side in the hangar"
+    ]
+  },
+  {
     "v": "0.7.0",
     "items": [
       "Upgrade your jet: engine, wings, armour, cannon and radar",

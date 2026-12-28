@@ -13,7 +13,7 @@
   },
   "plugins": {
     "LiveUpdate": {
-      "readyTimeout": 90000,
+      "readyTimeout": 180000,
       "autoDeleteBundles": true
     }
   }
