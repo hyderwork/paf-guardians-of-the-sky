@@ -5,11 +5,13 @@ let ws; for (let i = 0; i < 60 && !ws; i++) { await wait(2); try { const pid = s
 if (!ws) { log('no page'); process.exit(1); } await new Promise((r) => ws.on('open', r)); let id = 0; const wants = new Map();
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.id) { wants.get(m.id)?.(m); wants.delete(m.id); } else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) log('console', m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300)); });
 const send = (method, params = {}) => new Promise((r) => { wants.set(++id, r); ws.send(JSON.stringify({ id, method, params })); }), js = async (e) => (await Promise.race([send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }), wait(30)]))?.result?.result?.value;
+const FIX = [["if(abs(l.y)>.05){ float t=-o.y/l.y; if(t>0.&&t<900.){", "{ float t=abs(l.y)>.05?-o.y/l.y:-1.; if(t>0.&&t<900.){"], ["textureLod(uSil,q,clamp(log2(1.+t*.16),0.,6.))", "textureLod(uSil,clamp(q,0.,1.),clamp(log2(1.+max(t,0.)*.16),0.,6.))"], ["if(abs(l.y)<.03) continue; float t=-o.y/l.y;", "float t=abs(l.y)<.03?-1.:-o.y/l.y;"], ["textureLod(uSil,q,clamp(log2(1.+t*.09),0.,5.))", "textureLod(uSil,clamp(q,0.,1.),clamp(log2(1.+max(t,0.)*.09),0.,5.))"]];
 const hook = `(()=>{const V=${JSON.stringify(V)};const o=WebGL2RenderingContext.prototype.shaderSource;WebGL2RenderingContext.prototype.shaderSource=function(s,t){const a=t;
  if(V==='nolite') t=t.replace(/#define LITE 1/,'');
  if(V==='oldfx') t=t.replace(/float h\\(vec2 p\\)\\{ vec3 q=fract\\(vec3\\(p\\.xyx\\)[^\\n]*?q\\.z\\); \\}/,'float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }');
- if(V==='noloops'||V==='nomirror') t=t.replace(/vec3 Rn=normalize\\(R\\); for\\(int i=0[^\\n]*\\n/,'\\n');
- if(V==='noloops') t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn\\.x[^\\n]*\\n/,'\\n');
+ if(V.startsWith('noloops')||V==='nomirror') t=t.replace(/vec3 Rn=normalize\\(R\\); for\\(int i=0[^\\n]*\\n/,'\\n');
+ if(V.startsWith('noloops')) t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn\\.x[^\\n]*\\n/,'\\n');
+ if(V.startsWith('fix')) for(const [x,y] of ${JSON.stringify(FIX)}) t=t.replace(x,y);
  if(a!==t)(window.__hit=window.__hit||[]).push(a.length-t.length);return o.call(this,s,t)}})()`;
 await send('Runtime.enable'); await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: hook });
 await js(`localStorage.setItem('gots-prefs', JSON.stringify({ quality: 'low', auto: false, scale: 0.4, clouds: false, blur: false, bloom: false, fpsCap: 30, lookV: 1, name: 'Tester', seenCtl: 9 })); location.reload(); 1`); await wait(3);

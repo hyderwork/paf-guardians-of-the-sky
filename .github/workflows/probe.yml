@@ -7,7 +7,7 @@ jobs:
     timeout-minutes: 16
     strategy:
       fail-fast: false
-      matrix: { v: [new1, new2, old, nolite, oldfx, noloops, nomirror] }
+      matrix: { v: [fix1, fix2, fix3, fix4, noloops1, noloops2] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
