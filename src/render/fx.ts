@@ -3,33 +3,35 @@ import { A, SKY_GLSL } from './atmo';
 import { FLAMES } from '../../shared/garage';
 
 const CAP = 5000;
-/** kind: 0 smoke, 1 fire, 2 spark, 3 vapour, 4 flash, 5 dust, 6 rocket exhaust, 7 oily black smoke */
+/** kind: 0 smoke, 1 fire, 2 spark, 3 vapour, 4 flash, 5 dust, 6 rocket exhaust, 7 oily black smoke, 8 water spray (8.0 in the shade .. 8.9 in full sun) */
 export class Particles {
   mesh: THREE.Mesh; private g: THREE.InstancedBufferGeometry; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private c: THREE.InstancedBufferAttribute; private i = 0; private lo = CAP; private hi = 0; private o = new THREE.Vector3();
   constructor() {
     const g = (this.g = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const mk = () => { const x = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); x.setUsage(THREE.DynamicDrawUsage); return x; }; this.a = mk(); this.b = mk(); this.c = mk(); for (let i = 0; i < CAP; i++) this.b.setW(i, -1e6); g.setAttribute('iA', this.a); g.setAttribute('iB', this.b); g.setAttribute('iC', this.c); g.instanceCount = CAP;
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...A, uO: { value: this.o }, uPT: { value: 0 } }, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { ...A, uO: { value: this.o }, uPT: { value: 0 }, uWY: { value: -1e5 } }, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 iA,iB,iC; uniform vec3 uO; uniform float uPT; varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR;
-        void main(){ float age=uPT-iB.w, life=iC.x, l=age/life; if(l<0.||l>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; } float drag=1.6; vec3 p=iA.xyz-uO+iB.xyz*(1.-exp(-age*drag))/drag; if(iC.w>1.5&&iC.w<2.5) p.y-=4.9*age*age; else if(iC.w<.5||iC.w>6.5) p.y+=age*1.2;
-          float s=mix(iC.y,iC.z,1.-pow(1.-l,2.2)); float r=iA.w*6.283+age*(iA.w-.5)*.9; vec2 q=mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy; vec4 v=viewMatrix*vec4(p+uO,1.); v.xy+=q*s; gl_Position=projectionMatrix*v; vQ=position.xy; vL=l; vK=iC.w; vS=iA.w*37.; vWR=p+uO-cameraPosition; }`,
-      fragmentShader: `${SKY_GLSL} varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR;
+        void main(){ float age=uPT-iB.w, life=iC.x, l=age/life; if(l<0.||l>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; } float drag=1.6; vec3 p=iA.xyz-uO+iB.xyz*(1.-exp(-age*drag))/drag; if(iC.w>1.5&&iC.w<2.5||iC.w>7.5) p.y-=4.9*age*age; else if(iC.w<.5||iC.w>6.5) p.y+=age*1.2;
+          float s=mix(iC.y,iC.z,1.-pow(1.-l,2.2)); float r=iA.w*6.283+age*(iA.w-.5)*.9; vec2 q=mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy; vec4 v=viewMatrix*vec4(p+uO,1.); if(iC.w>7.5){ vec3 vv=iB.xyz*exp(-age*drag); vv.y-=9.8*age; vec2 d=(viewMatrix*vec4(vv,0.)).xy; float sl=length(d); d=sl>.5?d/sl:vec2(0.,1.); q=vec2(d.y,-d.x)*position.x*.62+d*position.y*(1.+min(1.6,sl*.035)); } v.xy+=q*s; gl_Position=projectionMatrix*v; vQ=position.xy; vL=l; vK=iC.w; vS=iA.w*37.; vWR=p+uO-cameraPosition; }`,
+      fragmentShader: `${SKY_GLSL} varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR; uniform float uWY;
         float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         void main(){ float r=length(vQ); if(r>1.) discard; float f=n(vQ*1.7+vS)*.55+n(vQ*3.9+vS*2.)*.3+n(vQ*8.+vS)*.15; float a=smoothstep(1.,.15,r+(.5-f)*.95); vec3 c; float al;
           vec3 lit=(uAmbUp*.55+uAmbDn*.25+uSunCol*(.28+.35*f))/PI;
           if(vK<.5){ al=a*(1.-vL)*.62*smoothstep(0.,.04,vL); c=mix(vec3(.028),vec3(.17,.172,.178),vL*.7+f*.3)*lit*2.6; }
           else if(vK<1.5){ float t=1.-vL; al=a*smoothstep(0.,.3,t); c=mix(vec3(.05,.045,.04)*lit*3., mix(vec3(9.,1.5,.2),vec3(30.,14.,4.),pow(max(f+t-.75,0.)*1.7,1.6)), smoothstep(.25,.8,t*(.55+f*.8))); }
           else if(vK<2.5){ al=0.; c=vec3(60.,26.,8.)*pow(max(0.,1.-r),2.)*(1.-vL)*2.; gl_FragColor=vec4(c,0.); return; }
-          else if(vK<3.5){ al=a*(1.-vL)*.34*smoothstep(0.,.05,vL); c=lit*2.9; }
+          else if(vK<3.5){ al=a*(1.-vL)*.34*smoothstep(0.,.05,vL)*smoothstep(3.,18.,length(vWR))*smoothstep(-.5,3.,vWR.y+cameraPosition.y-uWY); c=lit*2.9; }
           else if(vK<4.5){ float e=pow(max(0.,1.-r),2.5)*(1.-vL); gl_FragColor=vec4(vec3(110.,70.,34.)*e,0.); return; }
+          else if(vK>7.5){ float sh=clamp((vK-8.)/.9,0.,1.), g=n(vQ*vec2(5.5,2.2)+vS*1.7)*.55+n(vQ*vec2(13.,5.)+vS*3.1)*.45; float body=smoothstep(1.,.2,r); al=body*(smoothstep(.22+.3*vL,1.,g*(.7+.5*body))*.62+.34*body*g*g)*pow(1.-vL,.9)*smoothstep(0.,.04,vL)*smoothstep(3.,14.,length(vWR))*smoothstep(-.1,.9,vWR.y+cameraPosition.y-uWY); c=vec3(.88,.92,.95)*(uAmbUp*.8+uAmbDn*.25+uSunCol*sh*(.22+.5*g))/PI; }
           else if(vK>6.5){ al=a*pow(1.-vL,.8)*.86*smoothstep(0.,.03,vL); c=mix(vec3(.01),vec3(.075,.076,.08),vL*.75+f*.25)*lit*2.6; }
           else if(vK>5.5){ al=a*pow(1.-vL,1.4)*.6*smoothstep(0.,.03,vL); c=mix(vec3(.62),vec3(.8),f)*lit*2.6; }
           else { al=a*(1.-vL)*.4; c=vec3(.32,.27,.2)*lit*3.; }
           c=atmo(c,vWR); gl_FragColor=vec4(c*al,al); }`,
     }); this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
-  t = 0;
+  t = 0; /** level of the water, where spray sinks in softly */
+  sea(y: number) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uWY.value = y; }
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number) {
     const i = this.i; this.i = (i + 1) % CAP; const o = this.o; void o; this.a.setXYZW(i, x, y, z, Math.random()); this.b.setXYZW(i, vx, vy, vz, this.t); this.c.setXYZW(i, life, s0, s1, kind); this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i + 1);
   }
