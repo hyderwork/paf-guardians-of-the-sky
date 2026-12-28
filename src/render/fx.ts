@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { A, SKY_GLSL } from './atmo';
 
 const CAP = 5000;
-/** kind: 0 smoke, 1 fire, 2 spark, 3 vapour, 4 flash, 5 dust, 6 rocket exhaust */
+/** kind: 0 smoke, 1 fire, 2 spark, 3 vapour, 4 flash, 5 dust, 6 rocket exhaust, 7 oily black smoke */
 export class Particles {
   mesh: THREE.Mesh; private g: THREE.InstancedBufferGeometry; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private c: THREE.InstancedBufferAttribute; private i = 0; private lo = CAP; private hi = 0; private o = new THREE.Vector3();
   constructor() {
@@ -11,7 +11,7 @@ export class Particles {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...A, uO: { value: this.o }, uPT: { value: 0 } }, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 iA,iB,iC; uniform vec3 uO; uniform float uPT; varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR;
-        void main(){ float age=uPT-iB.w, life=iC.x, l=age/life; if(l<0.||l>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; } float drag=1.6; vec3 p=iA.xyz-uO+iB.xyz*(1.-exp(-age*drag))/drag; if(iC.w>1.5&&iC.w<2.5) p.y-=4.9*age*age; else if(iC.w<.5) p.y+=age*1.2;
+        void main(){ float age=uPT-iB.w, life=iC.x, l=age/life; if(l<0.||l>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; } float drag=1.6; vec3 p=iA.xyz-uO+iB.xyz*(1.-exp(-age*drag))/drag; if(iC.w>1.5&&iC.w<2.5) p.y-=4.9*age*age; else if(iC.w<.5||iC.w>6.5) p.y+=age*1.2;
           float s=mix(iC.y,iC.z,1.-pow(1.-l,2.2)); float r=iA.w*6.283+age*(iA.w-.5)*.9; vec2 q=mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy; vec4 v=viewMatrix*vec4(p+uO,1.); v.xy+=q*s; gl_Position=projectionMatrix*v; vQ=position.xy; vL=l; vK=iC.w; vS=iA.w*37.; vWR=p+uO-cameraPosition; }`,
       fragmentShader: `${SKY_GLSL} varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR;
         float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
@@ -22,6 +22,7 @@ export class Particles {
           else if(vK<2.5){ al=0.; c=vec3(60.,26.,8.)*pow(max(0.,1.-r),2.)*(1.-vL)*2.; gl_FragColor=vec4(c,0.); return; }
           else if(vK<3.5){ al=a*(1.-vL)*.34*smoothstep(0.,.05,vL); c=lit*2.9; }
           else if(vK<4.5){ float e=pow(max(0.,1.-r),2.5)*(1.-vL); gl_FragColor=vec4(vec3(110.,70.,34.)*e,0.); return; }
+          else if(vK>6.5){ al=a*pow(1.-vL,.8)*.86*smoothstep(0.,.03,vL); c=mix(vec3(.01),vec3(.075,.076,.08),vL*.75+f*.25)*lit*2.6; }
           else if(vK>5.5){ al=a*pow(1.-vL,1.4)*.6*smoothstep(0.,.03,vL); c=mix(vec3(.62),vec3(.8),f)*lit*2.6; }
           else { al=a*(1.-vL)*.4; c=vec3(.32,.27,.2)*lit*3.; }
           c=atmo(c,vWR); gl_FragColor=vec4(c*al,al); }`,

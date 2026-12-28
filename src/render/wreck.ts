@@ -13,8 +13,8 @@ export class Wrecks {
     this.geo = [rough(body, 0.35), w2, w2, rough(chunk, 0.8), rough(plate, 0.5), rough(plate, 0.7), rough(chunk, 1.1), rough(plate, 0.4)];
     this.mat = new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.85, metalness: 0.3, side: THREE.DoubleSide }); this.mat.onBeforeCompile = applyAtmo;
   }
-  add(p: number[], v: THREE.Vector3, scale: number) {
-    const R = () => Math.random() * 2 - 1; this.geo.forEach((g, i) => { if (this.list.length > 40) this.drop(this.list.shift()!); const m = new THREE.Mesh(g, this.mat); m.position.set(p[0], p[1], p[2]); m.scale.setScalar(scale); m.quaternion.setFromEuler(new THREE.Euler(R() * 3, R() * 3, R() * 3)); this.scene.add(m); const k = i ? 26 : 9; this.list.push({ m, v: v.clone().multiplyScalar(i ? 0.65 + Math.random() * 0.3 : 0.92).add(new THREE.Vector3(R() * k, R() * k + 6, R() * k)), w: new THREE.Vector3(R(), R(), R()).multiplyScalar(i ? 9 : 2.6), t: 0, life: i < 3 ? 14 : 5 + Math.random() * 3, hot: i < 3 ? 1 : i < 5 ? 0.5 : 0, acc: 0 }); });
+  add(p: number[], v: THREE.Vector3, scale: number, first = 0) {
+    const R = () => Math.random() * 2 - 1; this.geo.forEach((g, i) => { if (i < first) return; if (this.list.length > 40) this.drop(this.list.shift()!); const m = new THREE.Mesh(g, this.mat); m.position.set(p[0], p[1], p[2]); m.scale.setScalar(scale); m.quaternion.setFromEuler(new THREE.Euler(R() * 3, R() * 3, R() * 3)); this.scene.add(m); const k = i ? 26 : 9; this.list.push({ m, v: v.clone().multiplyScalar(i ? 0.65 + Math.random() * 0.3 : 0.92).add(new THREE.Vector3(R() * k, R() * k + 6, R() * k)), w: new THREE.Vector3(R(), R(), R()).multiplyScalar(i ? 9 : 2.6), t: 0, life: i < 3 ? 14 : 5 + Math.random() * 3, hot: i < 3 ? 1 : i < 5 ? 0.5 : 0, acc: 0 }); });
   }
   private drop(q: Piece) { this.scene.remove(q.m); }
   clear() { for (const q of this.list) this.drop(q); this.list = []; }
