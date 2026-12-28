@@ -16,4 +16,7 @@
 - Clouds are softer on the Low and Medium presets, and small distant ones can look blob-like.
 - Ctrl+W can close the tab outside full screen.
 - The world repeats every 49 km, and buildings have no collision.
-- Only one online mode, 1v1. Accounts, friends, campaign and the rest are not built.
+- **Big team rooms lean on the owner's phone and upload.** Without a server the owner's browser runs the match for everybody and sends each friend up to about 45 KB a second, so with seven friends about 300 KB a second. Wi-Fi is recommended for the owner. Fights with more than four jets send 15 updates a second instead of 30.
+- Voice chat in a team opens one direct connection for each pair of pilots. It can work with some friends and fail with others.
+- Team kills and missiles pass through your own side. Aircraft do not collide with each other.
+- Online modes are 1v1 and team battle. Accounts, friends, campaign and the rest are not built.

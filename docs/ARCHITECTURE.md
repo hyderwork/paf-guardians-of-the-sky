@@ -22,7 +22,9 @@ scripts/  bake-terrain.mjs   builds the maps at install time
 
 **Netcode.** Inputs at 60 Hz in packets of two, snapshots at 30 Hz. Your own jet is predicted and corrected only when the server disagrees. Opponents are drawn about 80 ms in the past, and the cannon rewinds targets by that delay, up to 0.37 s. Dropped players keep their seat for 25 seconds.
 
-**Voice chat.** The match link carries only the set-up messages. Sound goes over its own WebRTC connection between the two browsers, through a light radio filter. Nothing passes a server and nothing is recorded.
+**Team battles.** `Room` gives every pilot a side, keeps the team score, and fills empty seats with computer pilots when the match starts. A friend who joins late replaces one, and a leaver is replaced by one. Any browser can be told apart by `PROTOCOL`: rooms refuse a page from an older build.
+
+**Voice chat.** The match link carries only the set-up messages. Sound goes over its own WebRTC connection between each pair of browsers, and in the team channel the sender swaps the track for silence towards the other side, so an enemy never receives your voice. It plays through a light radio filter. Nothing passes a server and nothing is recorded.
 
 **Differences from the original brief**
 

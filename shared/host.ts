@@ -19,8 +19,8 @@ export class RoomHost {
   private look(p: Player, jet: unknown, skin: unknown) { const j = Math.round(Number(jet)), k = Math.round(Number(skin)); if (j >= 0 && j < JETS.length) p.jet = j; if (k >= 0 && k < 4) p.skin = k; this.room.dirty = true; }
   join(conn: Conn, name: unknown, tok?: unknown, jet?: unknown, skin?: unknown): Seat | string {
     if (typeof tok === 'string') { const s = this.seats.find((x) => x.token === tok); if (s) { const old = s.conn; s.conn = conn; s.p.on = true; s.p.gone = 0; s.msgs = 0; s.last = Date.now(); this.room.dirty = true; if (old !== conn) old.close(); this.welcome(s); return s; } }
-    if (this.room.players.length >= this.room.max && this.room.phase === 'lobby') { const g = this.seats.find((x) => !x.p.on && !x.p.host); if (g) this.kickSeat(g, false); } // a pilot who vanished from the lobby frees the slot
-    const p = this.room.addPlayer(cleanName(name)); if (!p) return 'FULL'; this.look(p, jet, skin); if (this.room.settings.mode === 'free' && this.room.phase === 'live') this.room.spawn(p);
+    if (this.room.humans().length >= this.room.max && this.room.phase === 'lobby') { const g = this.seats.find((x) => !x.p.on && !x.p.host); if (g) this.kickSeat(g, false); } // a pilot who vanished from the lobby frees the slot
+    const p = this.room.addPlayer(cleanName(name)); if (!p) return 'FULL'; this.look(p, jet, skin); if ((this.room.settings.mode === 'free' && this.room.phase === 'live') || (this.room.teams && (this.room.phase === 'live' || this.room.phase === 'count'))) this.room.spawn(p, this.room.phase === 'count');
     const s: Seat = { conn, token: token(), p, chatT: 0, voiceT: 0, voice: 0, msgs: 0, msgT: Date.now(), last: Date.now() }; this.seats.push(s); this.welcome(s); this.chat(0, `${p.name} joined`); return s;
   }
   private welcome(s: Seat) { s.conn.send({ t: 'w', id: s.p.id, token: s.token, code: this.code, room: this.room.info(), k: this.room.k, v: PROTOCOL }); }
@@ -38,12 +38,14 @@ export class RoomHost {
       case 'ready': if (R.phase === 'lobby' || R.phase === 'end') { p.ready = !!m.r; R.dirty = true; this.maybeStart(); } break;
       case 'skin': { const k = Math.round(+m.s); if (k >= 0 && k < 4) { p.skin = k; R.dirty = true; } break; }
       case 'jet': if (R.phase === 'lobby' || R.phase === 'end') this.look(p, m.j, undefined); break;
-      case 'v': { /* voice chat set-up between the two pilots; the sound itself never passes through here */ if (now - s.voiceT > 5000) { s.voiceT = now; s.voice = 0; } if (++s.voice > 12 || typeof m.d !== 'object' || JSON.stringify(m.d ?? 0).length > 12000) return; for (const o of this.seats) if (o !== s && o.p.on) o.conn.send({ t: 'v', id: p.id, d: m.d }); break; }
-      case 'set': if (p.host && (R.phase === 'lobby' || R.phase === 'end')) { const mode = R.settings.mode; R.settings = cleanSettings(m.s, R.settings); R.settings.mode = mode; void this.ground(); for (const q of R.players) if (!q.bot) q.ready = q.id === p.id ? q.ready : false; R.dirty = true; } break;
+      case 'v': { /* voice chat set-up between pilots, to one of them or to all; the sound itself never passes through here */ if (now - s.voiceT > 5000) { s.voiceT = now; s.voice = 0; } if (++s.voice > 70 || typeof m.d !== 'object' || JSON.stringify(m.d ?? 0).length > 12000) return; for (const o of this.seats) if (o !== s && o.p.on && (typeof m.to !== 'number' || m.to === o.p.id)) o.conn.send({ t: 'v', id: p.id, d: m.d }); break; }
+      case 'set': if (p.host && (R.phase === 'lobby' || R.phase === 'end')) { const was = R.settings, n = cleanSettings(m.s, was), open = (x: string) => x === 'duel' || x === 'team'; if (!open(was.mode) || !open(n.mode)) n.mode = was.mode; if (Room.seats(n) < R.humans().length) { R.dirty = true; break; } /* more pilots than seats */ if (n.mode !== was.mode && m.s.score === undefined) n.score = n.mode === 'team' ? 20 : 5; R.settings = n; R.refit(); void this.ground(); for (const q of R.players) if (!q.bot) q.ready = q.id === p.id ? q.ready : false; R.dirty = true; } break;
+      case 'team': { const q = typeof m.id === 'number' && p.host ? R.get(m.id) : p; if (q && !q.bot) R.switchTeam(q, m.n, p.host); break; }
+      case 'mix': if (p.host) R.mix(); break;
       case 'start': if (p.host && R.settings.mode !== 'duel') R.start(); break;
       case 'kick': if (p.host && m.id !== p.id) { const k = this.seats.find((x) => x.p.id === m.id); if (k) this.kickSeat(k, true); } break;
       case 'chat': if (typeof m.m === 'string' && now - s.chatT > 700) { s.chatT = now; const msg = m.m.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 120); if (msg) this.chat(p.id, msg); } break;
-      case 'lobby': if (p.host && R.phase === 'end') { for (const q of R.players) { q.plane = null; q.ready = q.bot; } R.setPhase('lobby'); } break;
+      case 'lobby': if (p.host && R.phase === 'end') R.toLobby(); break;
       case 'leave': this.kickSeat(s, false); conn.close(); break;
     }
   }
@@ -55,7 +57,7 @@ export class RoomHost {
     for (const s of [...this.seats]) { if (!s.p.on && now - s.p.gone > (R.phase === 'lobby' ? 180e3 : 25e3)) this.kickSeat(s, false); else if (s.p.on && fighting && now - s.last > 7000) this.drop(s.conn); else if (!s.p.on && fighting && now - s.last < 1500 && now - s.p.gone > 1500) { s.p.on = true; R.dirty = true; } }
     const ev: GameEvent[] = R.events; R.events = []; if (R.dirty) { R.dirty = false; const info = R.info(); for (const s of this.seats) s.conn.send({ t: 'r', room: info }); }
     if (ev.length) for (const s of this.seats) s.conn.send({ t: 'e', k: R.k, ev });
-    if (R.phase !== 'lobby') { const sn = R.snapshot(); for (const s of this.seats) if (s.p.on) s.conn.send(sn); }
+    if (R.phase !== 'lobby') { if (this.seats.length > 1 && R.players.length > 4 && R.k % 2 && R.phase === 'live') return; /* big fights: 15 updates a second keep the owner's upload small */ const sn = R.snapshot(); for (const s of this.seats) if (s.p.on) s.conn.send(sn); }
   }
   get empty() { return this.seats.length === 0; }
 }

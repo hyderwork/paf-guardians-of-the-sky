@@ -24,7 +24,7 @@ export function createGameServer(): http.Server {
     ws.on('message', (d) => {
       let m: any; try { m = JSON.parse(String(d)); } catch { return; } if (host) { host.message(conn, m); return; } if (++tries > 8) { ws.close(); return; }
       if (m?.t === 'create') { if (rooms.size >= MAX_ROOMS) { conn.send({ t: 'err', code: 'BUSY' }); return; } const c = code(); const s = cleanSettings(m.s); if (s.mode === 'solo') s.mode = 'duel'; host = new RoomHost(c, loadTerrain(s.map), s, loadTerrain); rooms.set(c, host); host.join(conn, m.name, undefined, m.jet, m.skin); run(); }
-      else if (m?.t === 'join') { const c = String(m.code ?? '').toUpperCase(); const h = CODE_RE.test(c) ? rooms.get(c) : undefined; if (!h) { conn.send({ t: 'err', code: 'NOROOM', instance: INSTANCE }); return; } const r = h.join(conn, m.name, m.token, m.jet, m.skin); if (typeof r === 'string') conn.send({ t: 'err', code: r }); else host = h; }
+      else if (m?.t === 'join') { const c = String(m.code ?? '').toUpperCase(); if (m.v !== undefined && m.v !== PROTOCOL) { conn.send({ t: 'err', code: 'OLD' }); return; } const h = CODE_RE.test(c) ? rooms.get(c) : undefined; if (!h) { conn.send({ t: 'err', code: 'NOROOM', instance: INSTANCE }); return; } const r = h.join(conn, m.name, m.token, m.jet, m.skin); if (typeof r === 'string') conn.send({ t: 'err', code: r }); else host = h; }
     });
     ws.on('close', () => { clearTimeout(idle); host?.drop(conn); }); ws.on('error', () => ws.close());
   });

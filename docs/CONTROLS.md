@@ -69,3 +69,7 @@ Turn it on in the room or in the pause menu and allow the microphone. In the air
 | Push to talk | | hold P |
 
 Mute the other pilot in the room or in the pause menu.
+
+## Team battle
+
+Blue marks are your team, red ones the enemy. Point the nose at another enemy to change the target. Hold SCORE (phone) or ` (keyboard) for the table.

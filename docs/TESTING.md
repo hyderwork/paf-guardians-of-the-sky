@@ -1,13 +1,16 @@
-# Testing report, version 0.2.0 (28 December 2026)
+# Testing report, version 0.3.0 (28 December 2026)
 
 ## Passed
 
 | Check | How |
 |---|---|
-| 26 automated tests: all four maps (level runway, safe starts, take-off with every jet), jet differences, map change in a room, voice set-up messages, a clip for every radio line, missile and flare reload, flares fooling missiles, response time of Standard, flip and roll, take-off on afterburner, easy steering, terrain avoidance, tilt direction, recovery after lag, level flight, take-off, stall, terrain crash, replay match, cannon and missile kills, speed-hack limit, room roles, malformed input, reconnect by token | `npm test`, also on GitHub Actions |
+| 31 automated tests: team sides, swapping, start rule, late joiners and leavers, no harm to your own side, team score and assists, 4 v 4 on every map, all four maps (level runway, safe starts, take-off with every jet), jet differences, map change in a room, voice set-up messages, a clip for every radio line, missile and flare reload, flares fooling missiles, response time of Standard, flip and roll, take-off on afterburner, easy steering, terrain avoidance, tilt direction, recovery after lag, level flight, take-off, stall, terrain crash, replay match, cannon and missile kills, speed-hack limit, room roles, malformed input, reconnect by token | `npm test`, also on GitHub Actions |
 | Every map and every jet: chosen in the menu, flown outside and in the cockpit, no console errors | Headless Chrome, emulated phone |
 | Computer pilot at four levels against a scripted player, one map with each opponent jet: no crashes, wins rise with level | Simulation script |
-| Voice chat over both kinds of room: turn on, hear each other, mute, microphone off, leave, join again | Two headless Chrome processes on one machine with an artificial microphone tone; sound level measured on the receiving side |
+| Team room over both kinds of connection: three friends join, change sides, the owner mixes and starts, a fourth friend joins the running match in place of a computer pilot, one closes the tab and is replaced | Four separate headless Chrome processes on one machine |
+| Team voice: everybody hears everybody in the room, only the own side in the air, and nothing is sent to the enemy | Same setup, artificial microphone tone |
+| 4 v 4 in a direct room at 15 updates a second: other jets move smoothly (median speed error 2%), no console errors | Two browsers and six computer pilots |
+| Voice chat over both kinds of room, one against one: turn on, hear each other, mute, microphone off, leave, join again | Two headless Chrome processes on one machine with an artificial microphone tone; sound level measured on the receiving side |
 | Radio lines are understandable, alone and over a full afterburner take-off | Speech recogniser (Whisper base.en) on the clips and on the game's recorded output |
 | 1v1 through the WebSocket server: create, open link, join, settings sync, ready, fight, eject, respawn, chat | Two separate headless Chrome processes, one machine |
 | 1v1 through WebRTC, same steps | Two separate headless Chrome processes, one machine, local broker |
@@ -29,6 +32,7 @@
 - Frame rate on any real graphics card. The test machine has none, so there are **no FPS figures**.
 - Tilt steering on a real phone. Directions were checked with simulated sensor values only.
 - Real phones, iOS, Safari, Firefox, Edge, macOS, Windows.
+- A team room with real people, or with more than four browsers. Computer pilots filled the rest.
 - Two people on two different internet connections, mobile-data networks, cross-country latency.
 - The Vercel function (not deployed yet), and how long direct rooms stay stable.
 - Load, memory use over long sessions, gamepads.

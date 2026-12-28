@@ -1,30 +1,36 @@
 import { MapId, isMap } from './maps.js';
 import { JETS } from './jets.js';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 export const TICK = 1 / 30;
 
-export type RoomMode = 'duel' | 'solo' | 'free';
+export type RoomMode = 'duel' | 'team' | 'solo' | 'free';
+/** team 1 and team 2; index 0 is "no team" */
+export const TEAMS = ['', 'Shaheen', 'Toofan'];
 export interface Settings {
   mode: RoomMode; minutes: number; score: number;
   time: number; // hour of day
   weather: 'clear' | 'scattered' | 'overcast' | 'storm';
   start: 'air' | 'runway'; bot: 0 | 1 | 2 | 3; regen: boolean; map: MapId;
   foe: number; // jet of the computer pilot, -1 = surprise
+  size: number; // pilots on each side in a team match
+  fill: boolean; // computer pilots take the empty seats of a team match
+  vc: 'team' | 'all'; // who hears you during a team match
 }
-export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false, map: 'valley', foe: -1 };
+export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false, map: 'valley', foe: -1, size: 2, fill: true, vc: 'team' };
 
 export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   const s = { ...base }; if (!x || typeof x !== 'object') return s;
   const num = (v: any, a: number, b: number, d: number) => (typeof v === 'number' && isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
-  if (x.mode === 'duel' || x.mode === 'solo' || x.mode === 'free') s.mode = x.mode;
-  s.minutes = Math.round(num(x.minutes, 2, 20, s.minutes)); s.score = Math.round(num(x.score, 1, 15, s.score));
+  if (x.mode === 'duel' || x.mode === 'team' || x.mode === 'solo' || x.mode === 'free') s.mode = x.mode;
+  s.minutes = Math.round(num(x.minutes, 2, 20, s.minutes)); s.score = Math.round(num(x.score, 1, 60, s.score));
   s.time = num(x.time, 0, 24, s.time); s.bot = Math.round(num(x.bot, 0, 3, s.bot)) as Settings['bot'];
   if (['clear', 'scattered', 'overcast', 'storm'].includes(x.weather)) s.weather = x.weather;
   if (x.start === 'air' || x.start === 'runway') s.start = x.start;
   if (typeof x.regen === 'boolean') s.regen = x.regen;
   if (isMap(x.map)) s.map = x.map; s.foe = Math.round(num(x.foe, -1, JETS.length - 1, s.foe));
+  s.size = Math.round(num(x.size, 2, 4, s.size)); if (typeof x.fill === 'boolean') s.fill = x.fill; if (x.vc === 'team' || x.vc === 'all') s.vc = x.vc; if (s.mode === 'team') s.start = 'air';
   return s;
 }
 export const cleanName = (x: any): string => {
@@ -32,9 +38,9 @@ export const cleanName = (x: any): string => {
   return s || 'Pilot-' + Math.floor(100 + Math.random() * 900);
 };
 
-export interface PlayerInfo { id: number; name: string; ready: boolean; host: boolean; bot: boolean; on: boolean; skin: number; jet: number; k: number; d: number; dmg: number; ping: number }
+export interface PlayerInfo { id: number; name: string; ready: boolean; host: boolean; bot: boolean; on: boolean; skin: number; jet: number; k: number; d: number; dmg: number; as: number /* assists */; team: number; ping: number }
 export type Phase = 'lobby' | 'count' | 'live' | 'end';
-export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number }
+export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number; scores: [number, number] /* team 1, team 2 */ }
 
 /** plane slot in a snapshot: [playerId, ackSeq, ammo, missiles, flares, lockTarget, lock 0..1, threat bits, respawn s, oob s, next missile 0..1, next flare 0..1, full reload 0..1 (0 = not reloading), ...packPlane] */
 export const HEAD = 13;

@@ -6,18 +6,20 @@ An unofficial, fictional fighter-jet dogfight game that runs in the browser. Fly
 
 ![Dogfight](docs/dogfight.jpg)
 
+![Team battle](docs/team-battle.jpg)
+
 ![Four maps, four jets](docs/maps-and-jets.jpg)
 
 It is not made by, endorsed by, or connected to the Pakistan Air Force. Performance, weapons, bases and events are invented.
 
 ## What is in this build
 
-- Solo dogfight against a computer pilot (four levels), free flight with take-off and landing, and online 1v1.
+- Solo dogfight against a computer pilot (four levels), free flight with take-off and landing, online 1v1, and team battles of 2 v 2, 3 v 3 or 4 v 4 with friends and computer pilots.
 - Private rooms with a six-character code, an invitation link and WhatsApp sharing.
 - Four aircraft shaped after the JF-17, F-16, J-10C and Mirage 5, each with its own handling, weapons and radar. Four liveries, a working cockpit and five cameras.
 - Four maps of 49 × 49 km that tile without edges: Karakoram Valley, Ice Wall, Red Dunes and Makran Coast with a port city. Volumetric clouds, five times of day and four kinds of weather.
 - Radio calls from a tower, a ground controller, other traffic and the cockpit warning voice, with subtitles.
-- Voice chat between the two pilots in a room.
+- Voice chat between the pilots in a room, in the air only with your own team if you like.
 - Instant arcade controls for mouse, keys, touch, tilt and gamepad, a roll-and-pull scheme, and a full simulator scheme. Full screen. Five graphics presets.
 
 ![On a phone](docs/phone.jpg)
