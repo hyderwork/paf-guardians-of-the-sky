@@ -1,5 +1,11 @@
 [
   {
+    "v": "0.7.5",
+    "items": [
+      "Fire and smoke are smooth on Intel graphics, without square edges"
+    ]
+  },
+  {
     "v": "0.7.4",
     "items": [
       "If your graphics setting is too heavy, the game says so and fixes it with one tap",
