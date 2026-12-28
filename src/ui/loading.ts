@@ -18,7 +18,7 @@ export class Loading {
   /** the opening screen is ready: wait for the first tap or key, which also allows sound and full screen */
   start(label: string, go: () => void): Promise<void> {
     clearInterval(this.timer); this.set(1); this.e.classList.add('ready'); const b = this.e.querySelector<HTMLButtonElement>('.press')!; b.textContent = label; b.hidden = false; b.focus({ preventScroll: true });
-    return new Promise((ok) => { let done = false; const f = (ev: Event) => { if (done || (ev as KeyboardEvent).repeat) return; done = true; removeEventListener('keydown', f, true); this.e.removeEventListener('click', f); ev.preventDefault(); ev.stopPropagation(); go(); this.e.classList.add('launch'); setTimeout(() => { b.hidden = true; void this.close(); ok(); }, 620); }; this.e.addEventListener('click', f); addEventListener('keydown', f, true); });
+    return new Promise((ok) => { let done = false; const f = (ev: Event) => { if (done || (ev as KeyboardEvent).repeat) return; done = true; removeEventListener('keydown', f, true); this.e.removeEventListener('click', f); ev.preventDefault(); ev.stopPropagation(); go(); this.e.classList.add('launch'); setTimeout(() => { b.hidden = true; this.e.querySelector('.bootapp')?.remove(); void this.close(); ok(); }, 620); }; this.e.addEventListener('click', f); addEventListener('keydown', f, true); });
   }
   private caption(m: MapId) { this.cap.innerHTML = `<b>${MAPS[m].name}</b><span>${JET[m]}</span>`; }
   private nextTip() { const t = this.tips.shift()!; this.tips.push(t); this.tip.textContent = t; this.tip.style.animation = 'none'; void this.tip.offsetWidth; this.tip.style.animation = ''; }

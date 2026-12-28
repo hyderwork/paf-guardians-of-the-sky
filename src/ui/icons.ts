@@ -25,6 +25,7 @@ const P: Record<string, string> = {
   pad: '<path d="M7.5 6.5h9c2.6 0 4 1.8 4.6 5l.7 4.2c.4 2.6-2.6 3.7-4 1.6l-1.5-2.3H7.7l-1.5 2.3c-1.4 2.1-4.4 1-4-1.6l.7-4.2c.6-3.2 2-5 4.6-5z"/><path d="M8 9.3v3M6.5 10.8h3"/><circle cx="16" cy="10.8" r="1" fill="currentColor"/>',
   help: '<circle cx="12" cy="12" r="8.8"/><path d="M9.5 9.6a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/>',
   set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+  get: '<path d="M12 3.5v11M7.4 10.2 12 14.8l4.6-4.6M4.5 19.8h15"/>',
   info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.5"/><circle cx="12" cy="7.7" r=".6" fill="currentColor"/>',
 };
 export const icon = (n: string, z = 24) => `<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] ?? ''}</svg>`;

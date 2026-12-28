@@ -35,5 +35,12 @@
       "gh-pages": false,
       "android-*": false
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/app",
+      "destination": "https://github.com/hyderwork/paf-guardians-of-the-sky/releases/download/android-test/Guardians-test.apk",
+      "permanent": false
+    }
+  ]
 }
