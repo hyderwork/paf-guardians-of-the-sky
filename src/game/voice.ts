@@ -27,6 +27,8 @@ export class Voice {
   private linked(p: Pal | undefined) { return p?.pc?.connectionState === 'connected'; }
   /** somebody is connected, whether or not our own microphone is on */
   get joined() { return [...this.pals.values()].some((p) => this.reach(p)); }
+  /** a conversation is possible now: somebody can be heard here */
+  get live() { return !this.left && !this.muted && [...this.pals.values()].some((p) => p.on && !p.muted && this.reach(p) && this.rule(p.id)); }
   /** another pilot has a microphone on */
   get peerOn() { return [...this.pals.values()].some((p) => p.on); }
   pal(id: number) { const p = this.pals.get(id); return { on: !!p?.on, linked: this.reach(p), direct: this.linked(p), muted: !!p?.muted, failed: !!p?.failed && !this.relay }; }
@@ -65,8 +67,8 @@ export class Voice {
     const p = this.pals.get(from), c = this.snd.ctx; if (!p || !c || this.left || typeof d !== 'string') return; const quiet = performance.now() - p.heard > 4000; p.heard = performance.now(); if (this.linked(p) && !p.box) return;
     if (!p.box) { if (!(await relayReady(c))) return; if (!p.box) { p.box = player(c); p.rout = c.createGain(); p.ran = c.createAnalyser(); p.ran.fftSize = 256; this.radio(p.box.node, p.rout, p.ran); this.apply(p); this.relay = true; } } p.box.push(d); if (quiet) this.refresh();
   }
-  /** through a light radio filter, so a friend sounds like a wingman */
-  private radio(s: AudioNode, out: GainNode, an: AnalyserNode): AudioNode[] { const c = this.snd.ctx!, h = c.createBiquadFilter(), l = c.createBiquadFilter(), k = c.createDynamicsCompressor(); h.type = 'highpass'; h.frequency.value = 220; l.type = 'lowpass'; l.frequency.value = 4400; k.threshold.value = -30; k.ratio.value = 6; s.connect(h); h.connect(l); l.connect(k); k.connect(out); k.connect(an); out.connect(this.snd.palOut()); return [s, h, l, k]; }
+  /** evens out loud and quiet speakers and takes away rumble and hiss */
+  private radio(s: AudioNode, out: GainNode, an: AnalyserNode): AudioNode[] { const c = this.snd.ctx!, h = c.createBiquadFilter(), l = c.createBiquadFilter(), k = c.createDynamicsCompressor(); h.type = 'highpass'; h.frequency.value = 150; l.type = 'lowpass'; l.frequency.value = 7000; k.threshold.value = -30; k.ratio.value = 6; s.connect(h); h.connect(l); l.connect(k); k.connect(out); k.connect(an); out.connect(this.snd.palOut()); return [s, h, l, k]; }
   /** plays your own microphone back to you after a moment, through the same path as in a match. Returns a level meter, or an error text. */
   async test(): Promise<string | { level(): number; stop(): void }> {
     if (!Voice.able) return 'This browser has no microphone access'; let m: MediaStream; try { m = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e: any) { return e?.name === 'NotAllowedError' ? 'Microphone not allowed. Allow it in the settings of your phone or browser, then try again' : 'No microphone found'; }

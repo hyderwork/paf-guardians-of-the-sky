@@ -1,5 +1,13 @@
 [
   {
+    "v": "0.7.7",
+    "items": [
+      "Clear voice chat: the tower is silent while you talk with friends",
+      "Engines and explosions step back while a friend speaks",
+      "New slider for the volume of friends' voices"
+    ]
+  },
+  {
     "v": "0.7.6",
     "items": [
       "Voice chat now works on every network, mobile data too",
