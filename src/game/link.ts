@@ -2,7 +2,7 @@ import { RoomHost, Conn } from '../../shared/host';
 import { CODE_RE, PROTOCOL, Settings } from '../../shared/protocol';
 import type { Terrain } from '../../shared/terrain';
 import type { MapId } from '../../shared/maps';
-import { native } from '../native';
+import { WS_URL } from '../server';
 import { getMap } from '../render/maps';
 
 export interface Look { jet: number; skin: number }
@@ -14,10 +14,6 @@ export class LinkError extends Error { constructor(public code: string) { super(
 /** Messages that arrive before the game attaches its handler are held, not lost. */
 function buffered(l: Link): Link { let fn: ((m: any) => void) | null = null; const q: any[] = []; Object.defineProperty(l, 'onmsg', { get: () => (m: any) => (fn ? fn(m) : void q.push(m)), set: (f) => { fn = f; while (q.length) f(q.shift()); } }); return l; }
 
-/** The game server. The copy on Vercel and a developer's machine have it next to the page; GitHub Pages and the phone app use the one on Vercel. */
-export const SERVER = 'wss://guardians-of-the-sky.vercel.app/api/ws';
-const HERE = !native && (/\.vercel\.app$/.test(location.hostname) || /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname));
-const WS_URL: string = (import.meta as any).env?.VITE_WS_URL || (HERE ? new URL('api/ws', location.href).href.replace(/^http/, 'ws').replace(/[?#].*$/, '') : SERVER);
 let serverOk: Promise<boolean> | null = null;
 /** Is a real game server deployed next to this page? (GitHub Pages, for example, has none.) */
 const FORCE_P2P = new URLSearchParams(location.search).has('p2p');

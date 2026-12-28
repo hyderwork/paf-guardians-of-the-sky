@@ -46,6 +46,12 @@ L = {
 'sn_alone': ('gci', "Scope is clear, Thunder One. Nobody near you."),
 **{f'sn_b{k}': ('gci', t+',') for k, t in B.items()},
 **{f'sn_r{i+1}': ('gci', f"{w} kilometer{'s' if i else ''},") for i, w in enumerate(N)}, 'sn_r15': ('gci', 'fifteen kilometers,'),
+# --- calls that name another pilot; they are only used when that name can be spoken
+'sn_killn': ('gci', "Good kill, Thunder One. {who} is down."),
+'sn_sixn': ('gci', "Thunder One, check six! {who} is behind you!"),
+'sn_dueln': ('gci', "Thunder One, Sentinel. {who} is on your nose. You are cleared to engage."),
+'sn_tdownn': ('gci', "We lost {who}. Good parachute."),
+'sn_tkilln': ('gci', "{who} has a kill. Good work."),
 # --- you, Thunder One
 'me_ready': ('pilot', "Falcon Tower, Thunder One, ready for departure."),
 'me_roll': ('pilot', "Cleared for take-off, Thunder One. Rolling."),
@@ -98,11 +104,26 @@ t = lambda s: np.arange(int(s*SR))/SR
 def click(): x = t(.05); return np.concatenate([R.standard_normal(60)*np.exp(-np.arange(60)/14.)*.9, np.sin(2*np.pi*1500*x)*np.exp(-x/.006)*.3])
 if not only or 'rk' in only:
     c = click(); h = filt(R.standard_normal(int(.09*SR)),'bandpass',[700,3000])*.25*np.linspace(1,.3,int(.09*SR)); save('rk_on', np.concatenate([c, h])*.7); q = filt(R.standard_normal(int(.16*SR)),'bandpass',[600,3100]); q = q/np.abs(q).max()*.55*np.concatenate([np.ones(int(.12*SR)), np.linspace(1,0,int(.16*SR)-int(.12*SR))]); save('rk_off', np.concatenate([q, click()*.6]))
-tot = 0; T = {}
+import re
+def parts(n, say):  # a call with names in it, cut where the names go: '@me,' and '@who.' are spoken by server/say.ts, the comma or full stop tells how the name is said
+    o = []; k = 0; bits = re.split(r'(Thunder One|थंडर वन|\{who\})', say)
+    for i, b in enumerate(bits):
+        if i % 2: nx = bits[i+1].lstrip()[:1]; o.append(('@who' if b == '{who}' else '@me')+('.' if nx in ('.', '!', '।', '') else ',')); continue
+        b = re.sub(r'^[\s,.!।]+', '', b).strip()
+        if b: k += 1; o.append((f'{n}-{k}', b))
+    return o
+def named(who, say): return who not in ('viper', 'eagle', 'betty') and any(x in say for x in ('Thunder One', 'थंडर वन', '{who}'))
+def speak(n, who, say):
+    s, sp, lang = V[who]; urgent = '!' in say; a, _ = k.create(say, voice=s, speed=sp*(1.1 if urgent and who not in('betty',) else 1), lang=lang); a = radio(trim(a.astype(np.float64)), who); save(n, a); print(f'{n:13s} {len(a)/SR:4.1f}s {say}', flush=True); return len(a)/SR
+tot = 0; T = {}; P = {}
 for n, v in [*L.items(), *U.items()]:
     who, say = v[0], v[1]; T[n] = [{'gciu':'gci','toweru':'tower','pilotu':'pilot'}.get(who, who), v[2] if len(v) > 2 else say]
+    if named(who, say):
+        ps = parts(n, say); P[n] = [p if isinstance(p, str) else p[0] for p in ps]
+        if not only or n in only or ('names' in only and not os.path.exists(f'{OUT}/{n}-1.mp3')): tot += sum(speak(p[0], who, p[1]) for p in ps if not isinstance(p, str))
+        if '{who}' in say: continue
     if only and n not in only: continue
-    s, sp, lang = V[who]; urgent = '!' in say; a, _ = k.create(say, voice=s, speed=sp*(1.1 if urgent and who not in('betty',) else 1), lang=lang); a = radio(trim(a.astype(np.float64)), who); save(n, a); tot += len(a)/SR; print(f'{n:11s} {len(a)/SR:4.1f}s {say}', flush=True)
+    tot += speak(n, who, say)
 W = {'tower':'Falcon Tower','gci':'Sentinel','pilot':'Thunder One','betty':'','viper':'Viper Two','eagle':'Eagle Four'}
-open(ROOT+'/src/audio/lines.ts','w').write('/** Written by scripts/build-voice.py: speaker and subtitle of every radio call. */\nexport const WHO: Record<string, string> = '+json.dumps(W)+';\nexport const LINES: Record<string, [string, string]> = '+json.dumps(T, ensure_ascii=False, indent=0).replace('\n',' ')+';\n')
+open(ROOT+'/src/audio/lines.ts','w').write('/** Written by scripts/build-voice.py: speaker and subtitle of every radio call. */\nexport const WHO: Record<string, string> = '+json.dumps(W)+';\nexport const LINES: Record<string, [string, string]> = '+json.dumps(T, ensure_ascii=False, indent=0).replace('\n',' ')+';\n/** the calls that contain a name, cut into recorded pieces and names */\nexport const PARTS: Record<string, string[]> = '+json.dumps(P)+';\n')
 print(len(T), 'lines', round(tot), 's')

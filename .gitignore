@@ -7,3 +7,4 @@ public/terrain/
 .vercel/
 *.log
 out/
+server/voice/names.onnx

@@ -1,6 +1,6 @@
 {
   "name": "paf-guardians-of-the-sky",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,7 +20,9 @@
     "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.1",
     "@supabase/supabase-js": "^2.121.0",
+    "onnxruntime-node": "^1.31.1",
     "peerjs": "1.5.5",
+    "phonemizer": "^1.2.1",
     "three": "0.180.0",
     "ws": "8.18.3"
   },

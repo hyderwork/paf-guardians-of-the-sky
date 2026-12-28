@@ -21,3 +21,4 @@
 - Team kills and missiles pass through your own side. Aircraft do not collide with each other.
 - Online modes are 1v1 and team battle. Accounts (Google sign-in) keep rank, results, callsign and jet. Friends lists, campaign and the rest are not built.
 - **Accounts live in a free Supabase project** (`guardians-of-the-sky`). Supabase pauses a free project after about a week with too little use; sign-in then fails until the owner resumes it in the dashboard. Playing as a guest always works.
+- **The tower says callsigns written in Latin letters.** A callsign in Urdu script, or one with only symbols, is called "Thunder One". Unusual names can be pronounced wrongly; common ones are listed in `server/known.ts`. Without a connection to the game server the old recordings are used.

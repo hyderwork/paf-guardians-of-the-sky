@@ -15,8 +15,8 @@ function loop() { // fixed 30 Hz, catches up if the event loop slips
 const run = () => { if (!timer) { next = performance.now(); timer = setInterval(loop, 1000 / 60); } };
 const code = () => { for (;;) { const c = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); if (!rooms.has(c)) return c; } };
 
-export function createGameServer(): http.Server {
-  const server = http.createServer((_req, res) => { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.setHeader('access-control-allow-origin', '*'); let players = 0; for (const h of rooms.values()) players += h.seats.length; res.end(JSON.stringify({ ok: true, game: 'paf-gots', v: PROTOCOL, instance: INSTANCE, region: process.env.VERCEL_REGION ?? 'local', rooms: rooms.size, players })); });
+export function createGameServer(other?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean): http.Server {
+  const server = http.createServer((req, res) => { if (other?.(req, res)) return; res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.setHeader('access-control-allow-origin', '*'); let players = 0; for (const h of rooms.values()) players += h.seats.length; res.end(JSON.stringify({ ok: true, game: 'paf-gots', v: PROTOCOL, instance: INSTANCE, region: process.env.VERCEL_REGION ?? 'local', rooms: rooms.size, players })); });
   const wss = new WebSocketServer({ server, maxPayload: 16384 });
   wss.on('connection', (ws: WebSocket) => {
     let host: RoomHost | null = null, tries = 0; const conn: Conn = { send: (o) => { if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 262144) ws.send(JSON.stringify(o)); }, close: () => ws.close(1000) };
