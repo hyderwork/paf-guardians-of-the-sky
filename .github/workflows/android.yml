@@ -9,10 +9,7 @@ concurrency: { group: android, cancel-in-progress: true }
 jobs:
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
-      UPLOAD_PASSWORD: ${{ secrets.UPLOAD_PASSWORD }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,16 +20,12 @@ jobs:
       - run: npm run app
       - name: Test version for phones
         run: cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug
-      - name: Store version (only when the upload key is in the repository secrets)
-        if: env.UPLOAD_KEYSTORE_B64 != ''
-        run: |
-          echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          cd android && UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks" ./gradlew --no-daemon bundleRelease
-          rm "$RUNNER_TEMP/upload.jks"
+      - name: Store version, unsigned (the owner's upload key signs it outside GitHub)
+        run: cd android && ./gradlew --no-daemon bundleRelease
       - name: Collect
         run: |
           mkdir -p out && cp android/app/build/outputs/apk/debug/*.apk out/Guardians-test.apk
-          cp android/app/build/outputs/bundle/release/*.aab out/Guardians-store.aab 2>/dev/null || true
+          cp android/app/build/outputs/bundle/release/*.aab out/Guardians-store-unsigned.aab
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | tail -1)/aapt2 dump badging out/Guardians-test.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission|application-label:|gl-es" ; ls -la out
       - name: Let the emulator use the hardware
         run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -46,14 +39,14 @@ jobs:
           disable-animations: true
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -skin 960x540 -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -skin 640x360 -noaudio -no-boot-anim -no-snapshot
           script: node tests/android-smoke.mjs
-      - name: Keep the screenshots where they can be looked at
+      - name: Keep the store file and the screenshots on a branch of their own
         if: always()
         run: |
-          mkdir -p /tmp/shots && cp out/*.png out/*.txt /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
-          git init -q -b android-shots && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm "Emulator screenshots ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-shots || true
+          mkdir -p /tmp/shots && cp out/*.png out/*.aab /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
+          git init -q -b android-build && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Emulator screenshots ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-build || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android, path: out }

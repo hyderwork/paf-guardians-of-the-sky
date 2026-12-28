@@ -25,15 +25,13 @@ android {
     signingConfigs {
         // the test key is public on purpose: it only signs the ".test" app that friends can install next to the store version
         debug { storeFile file('test.keystore'); storePassword 'android'; keyAlias 'test'; keyPassword 'android' }
-        // the real upload key comes from the repository's secrets, never from the repository
-        if (System.getenv('UPLOAD_KEYSTORE')) release { storeFile file(System.getenv('UPLOAD_KEYSTORE')); storePassword System.getenv('UPLOAD_PASSWORD'); keyAlias System.getenv('UPLOAD_ALIAS') ?: 'upload'; keyPassword System.getenv('UPLOAD_PASSWORD') }
+        // the store version leaves here unsigned; the owner's upload key is never on GitHub
     }
     buildTypes {
         debug { applicationIdSuffix '.test'; signingConfig signingConfigs.debug; resValue 'string', 'app_name', 'Guardians Test' }
         release {
             minifyEnabled true
             resValue 'string', 'app_name', 'Guardians of the Sky'
-            if (System.getenv('UPLOAD_KEYSTORE')) signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
