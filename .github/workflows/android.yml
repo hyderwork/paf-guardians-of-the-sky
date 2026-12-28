@@ -42,11 +42,18 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          profile: pixel_6
+          profile: Nexus 5
+          disable-animations: true
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -skin 960x540 -noaudio -no-boot-anim -no-snapshot
           script: node tests/android-smoke.mjs
+      - name: Keep the screenshots where they can be looked at
+        if: always()
+        run: |
+          mkdir -p /tmp/shots && cp out/*.png out/*.txt /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
+          git init -q -b android-shots && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Emulator screenshots ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-shots || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android, path: out }
