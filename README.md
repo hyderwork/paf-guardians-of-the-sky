@@ -4,6 +4,8 @@ An unofficial, fictional fighter-jet dogfight game that runs in the browser. Fly
 
 **Play in the browser:** https://hyderwork.github.io/paf-guardians-of-the-sky/
 
+Friends join with a room code from any network or country. Matches run on a small game server.
+
 **Android app (test version):** [Download the APK](https://github.com/hyderwork/paf-guardians-of-the-sky/releases/download/android-test/Guardians-test.apk). Android 8 or later, about 24 MB. Your phone asks once whether your browser may install apps.
 
 ![Dogfight](docs/dogfight.jpg)

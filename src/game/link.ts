@@ -2,6 +2,7 @@ import { RoomHost, Conn } from '../../shared/host';
 import { CODE_RE, PROTOCOL, Settings } from '../../shared/protocol';
 import type { Terrain } from '../../shared/terrain';
 import type { MapId } from '../../shared/maps';
+import { native } from '../native';
 import { getMap } from '../render/maps';
 
 export interface Look { jet: number; skin: number }
@@ -13,11 +14,14 @@ export class LinkError extends Error { constructor(public code: string) { super(
 /** Messages that arrive before the game attaches its handler are held, not lost. */
 function buffered(l: Link): Link { let fn: ((m: any) => void) | null = null; const q: any[] = []; Object.defineProperty(l, 'onmsg', { get: () => (m: any) => (fn ? fn(m) : void q.push(m)), set: (f) => { fn = f; while (q.length) f(q.shift()); } }); return l; }
 
-const WS_URL: string = (import.meta as any).env?.VITE_WS_URL || new URL('api/ws', location.href).href.replace(/^http/, 'ws').replace(/[?#].*$/, '');
+/** The game server. The copy on Vercel and a developer's machine have it next to the page; GitHub Pages and the phone app use the one on Vercel. */
+export const SERVER = 'wss://guardians-of-the-sky.vercel.app/api/ws';
+const HERE = !native && (/\.vercel\.app$/.test(location.hostname) || /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname));
+const WS_URL: string = (import.meta as any).env?.VITE_WS_URL || (HERE ? new URL('api/ws', location.href).href.replace(/^http/, 'ws').replace(/[?#].*$/, '') : SERVER);
 let serverOk: Promise<boolean> | null = null;
 /** Is a real game server deployed next to this page? (GitHub Pages, for example, has none.) */
 const FORCE_P2P = new URLSearchParams(location.search).has('p2p');
-export const hasServer = () => FORCE_P2P ? Promise.resolve(false) : (serverOk ??= (async () => { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000), r = await fetch(WS_URL.replace(/^ws/, 'http'), { signal: c.signal, cache: 'no-store' }); clearTimeout(t); return !!(await r.json()).ok; } catch { return false; } })());
+export const hasServer = () => FORCE_P2P ? Promise.resolve(false) : (serverOk ??= (async () => { for (let i = 0; i < 2; i++) { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000), r = await fetch(WS_URL.replace(/^ws/, 'http'), { signal: c.signal, cache: 'no-store' }); clearTimeout(t); const j = await r.json(); return !!j.ok && j.v === PROTOCOL; } catch { /* it may just be waking up */ } } serverOk = null; return false; })());
 
 /** Fixed-rate loop that keeps ticking when the tab is hidden (worker timers are not throttled). */
 export function ticker(hz: number, fn: () => void): () => void {
@@ -51,7 +55,7 @@ export async function serverLink(name: string, look: Look, make: { create?: Part
 
 // ---- peer rooms: the creator's browser is the authoritative host, friends connect over WebRTC ----
 const PID = (c: string) => 'paf-gots-v1-' + c.toLowerCase(), ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
+export const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }] };
 const BROKER = (() => { const v: string = new URLSearchParams(location.search).get('broker') || (import.meta as any).env?.VITE_PEER_HOST || ''; if (!v) return {}; const u = new URL(v); return { host: u.hostname, port: +(u.port || (u.protocol === 'https:' ? 443 : 80)), path: u.pathname, secure: u.protocol === 'https:' }; })(); // optional self-hosted PeerServer
 async function peer(id?: string): Promise<any> { const { Peer } = await import('peerjs'); return new Promise((res, rej) => { const p = id ? new Peer(id, { config: ICE, debug: 0, ...BROKER }) : new Peer({ config: ICE, debug: 0, ...BROKER } as any), t = setTimeout(() => { p.destroy(); rej(new LinkError('NETWORK')); }, 12000); p.on('open', () => { clearTimeout(t); res(p); }); p.on('error', (e: any) => { clearTimeout(t); rej(new LinkError(e.type === 'unavailable-id' ? 'TAKEN' : 'NETWORK')); }); }); }
 export async function peerHost(terrain: Terrain, name: string, look: Look, s: Partial<Settings>): Promise<Link> {

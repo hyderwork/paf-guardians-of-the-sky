@@ -1,0 +1,16 @@
+name: Online server check
+on:
+  workflow_dispatch:
+    inputs:
+      code: { description: 'Room code to join (empty: open a room of its own)', required: false, default: '' }
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm i --no-save --ignore-scripts ws@8.18.3 --prefix /tmp/ws && mkdir -p node_modules && cp -r /tmp/ws/node_modules/ws node_modules/
+      - run: node tests/online-check.mjs wss://guardians-of-the-sky.vercel.app/api/ws $CODE
+        env: { CODE: '${{ inputs.code }}' }

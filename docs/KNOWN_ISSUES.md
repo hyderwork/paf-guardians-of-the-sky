@@ -6,7 +6,7 @@
 - **Voice chat can fail** where the match itself works. It always goes directly from browser to browser, with no relay server, so strict mobile networks can block it. The game says so when that happens.
 - When a friend turns on voice chat you hear them straight away. Use Mute, or leave voice chat, if you do not want that. On iPhone the system may lower the game's sound quality while the microphone is in use.
 - Random diving close to the ground can still end in a crash on Ice Wall, where the slopes are steepest.
-- **Direct rooms can fail** when both players are behind strict networks, which is common on mobile data. The game then says that the other side did not answer. A server deployment (Vercel or VPS) removes this problem.
+- **Rooms run on the game server on Vercel** (`guardians-of-the-sky.vercel.app`, free plan), so friends can join from any network or country. If the server is asleep, over its free monthly allowance or unreachable, the game falls back to a direct room, which can fail when both players are behind strict mobile networks.
 - In a direct room the owner's tab must stay open and on screen on phones. If the owner leaves, the match ends.
 - If a game server restarts, its rooms are lost.
 - iPhone Safari does not let web pages go full screen. The button there explains how to add the game to the Home Screen, which opens it without the address bar.
