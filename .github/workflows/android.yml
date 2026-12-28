@@ -27,6 +27,31 @@ jobs:
           mkdir -p out && cp android/app/build/outputs/apk/debug/*.apk out/Guardians-test.apk
           cp android/app/build/outputs/bundle/release/*.aab out/Guardians-store-unsigned.aab
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | tail -1)/aapt2 dump badging out/Guardians-test.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission|application-label:|gl-es" ; ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out }
+      - name: Offer the test version for download
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(node -p "require('./package.json').version")
+          gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --title "Android test version" --notes "For testing before the Play Store."
+          gh release edit android-test --prerelease --title "Android test version $V" --notes "Guardians of the Sky $V for Android 8 or later. This is a test build for friends, not the Play Store version. Android asks you to allow installs from your browser the first time."
+          gh release upload android-test out/Guardians-test.apk --clobber
+      - name: Keep the unsigned store file on a branch of its own
+        run: |
+          mkdir -p /tmp/shots && cp out/*.png out/*.aab /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
+          git init -q -b android-build && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Store file ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-build || true
+  emulator:
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: out }
       - name: Let the emulator use the hardware
         run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Run it on an Android 14 emulator
@@ -41,19 +66,9 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -skin 640x360 -noaudio -no-boot-anim -no-snapshot
           script: node tests/android-smoke.mjs
-      - name: Keep the store file and the screenshots on a branch of their own
+      - name: Keep the screenshots on a branch of their own
         if: always()
         run: |
-          mkdir -p /tmp/shots && cp out/*.png out/*.aab /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
-          git init -q -b android-build && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm "Emulator screenshots ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-build || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: android, path: out }
-      - name: Offer the test version for download
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          V=$(node -p "require('./package.json').version")
-          gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --title "Android test version" --notes "For testing before the Play Store."
-          gh release edit android-test --prerelease --title "Android test version $V" --notes "Guardians of the Sky $V for Android 8 or later. This is a test build for friends, not the Play Store version. Android asks you to allow installs from your browser the first time."
-          gh release upload android-test out/Guardians-test.apk --clobber
+          mkdir -p /tmp/shots && cp out/*.png /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
+          git init -q -b android-shots && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Emulator screenshots ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-shots || true

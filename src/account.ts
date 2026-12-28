@@ -29,7 +29,7 @@ export class Account {
     return (this.boot ??= (async () => {
       if (!Account.on) return; const t = test(), [{ initializeApp }, A, S] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore/lite')]), app = initializeApp(t?.config ?? FIREBASE!);
       this.a = A.initializeAuth(app, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence], popupRedirectResolver: A.browserPopupRedirectResolver }); this.d = S.getFirestore(app); if (t) { A.connectAuthEmulator(this.a, t.auth, { disableWarnings: true }); S.connectFirestoreEmulator(this.d, t.host, t.port); }
-      await new Promise<void>((ok) => A.onAuthStateChanged(this.a!, async (u) => { this.u = u; this.user = u ? { id: u.uid, label: u.displayName || u.email || 'Pilot', via: u.providerData[0]?.providerId.replace('.com', '') ?? '' } : null; if (u) await this.load(); else this.me = { ...EMPTY }; this.ready = true; this.onchange(); ok(); }));
+      await new Promise<void>((ok) => A.onAuthStateChanged(this.a!, async (u) => { this.u = u; if (u) await this.load(); else this.me = { ...EMPTY }; if (this.u !== u) return; /* signed out again meanwhile */ this.user = u ? { id: u.uid, label: u.displayName || u.email || 'Pilot', via: u.providerData[0]?.providerId.replace('.com', '') ?? '' } : null; this.ready = true; this.onchange(); ok(); }));
     })().catch((e) => { console.warn('accounts', e); this.boot = null; }));
   }
   private async ref() { const { doc } = await import('firebase/firestore/lite'); return doc(this.d!, 'players', this.u!.uid); }
