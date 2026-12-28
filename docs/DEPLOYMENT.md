@@ -28,4 +28,4 @@ Put HTTPS in front of it and build the page with `VITE_WS_URL=wss://your-host`. 
 
 `net.html` on any deployment opens a room, joins it and reports the connection routes and update rate.
 
-There are no secrets in this phase. Accounts and a database arrive in Phase 6.
+Accounts: Supabase, address and publishable key in `src/supabase.config.ts` (both public), tables and rules in `supabase/migrations`. The Google client secret lives only in the Supabase dashboard.

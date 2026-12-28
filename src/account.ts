@@ -11,7 +11,7 @@ export const rank = (kills: number) => { let i = 0; while (i < RANKS.length - 1 
 const FAILED = 'Sign-in did not work. Try again.', OFFLINE = 'No connection. Check your internet, then try again.';
 const say = (e: any) => (/access_denied|cancel/i.test(`${e?.code} ${e?.message}`) ? '' : /fetch|network/i.test(String(e?.message)) ? OFFLINE : /not enabled|unsupported provider/i.test(String(e?.message)) ? 'This way of signing in is not switched on yet.' : FAILED);
 /** automated tests answer in place of the real service */
-const conf = () => SUPABASE ?? (location.hostname === 'localhost' ? (window as any).__supa : undefined);
+const conf = () => (location.hostname === 'localhost' && (window as any).__supa) || SUPABASE;
 /** the phone app gets the answer of the sign-in page through this address */
 const APP_BACK = 'guardianssky://login';
 
