@@ -11,7 +11,10 @@ const hook = `(()=>{const V=${JSON.stringify(V)};const o=WebGL2RenderingContext.
  if(V==='oldfx') t=t.replace(/float h\\(vec2 p\\)\\{ vec3 q=fract\\(vec3\\(p\\.xyx\\)[^\\n]*?q\\.z\\); \\}/,'float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }');
  if(V.startsWith('noloops')||V==='nomirror') t=t.replace(/vec3 Rn=normalize\\(R\\); for\\(int i=0[^\\n]*\\n/,'\\n');
  if(V.startsWith('noloops')) t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn\\.x[^\\n]*\\n/,'\\n');
- if(V.startsWith('fix')) for(const [x,y] of ${JSON.stringify(FIX)}) t=t.replace(x,y);
+ if(V[0]==='a') t=t.replace(/textureLod\\(uSil,q,clamp\\([^;]*?,0\\.,[56]\\.\\)\\)/g,'textureLod(uSil,q,0.)');
+ if(V[0]==='b') t=t.replace(/textureLod\\(uSil,q,clamp\\([^;]*?,0\\.,[56]\\.\\)\\)/g,'vec4(0.)');
+ if(V[0]==='c') t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn[^\\n]*/g,(m)=>[0,1].map((k)=>m.replace(/\\[i\\]/g,'['+k+']').replace('int i=0;i<2','int i='+k+';i<'+(k+1))).join(' '));
+ if(V[0]==='d') t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn[^\\n]*/g,(m)=>[0,1].map((k)=>m.replace(/\\[i\\]/g,'['+k+']').replace('for(int i=0;i<2;i++){ if((i==0?uPlOn.x:uPlOn.y)<.5) continue;','if('+(k?'uPlOn.y':'uPlOn.x')+'>=.5){').replace(/if\\(([^;{]*)\\) continue;/g,'if(!($1)){')+'}'.repeat((m.match(/continue;/g)||[]).length-1)).join(' '));
  if(a!==t)(window.__hit=window.__hit||[]).push(a.length-t.length);return o.call(this,s,t)}})()`;
 await send('Runtime.enable'); await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: hook });
 await js(`localStorage.setItem('gots-prefs', JSON.stringify({ quality: 'low', auto: false, scale: 0.4, clouds: false, blur: false, bloom: false, fpsCap: 30, lookV: 1, name: 'Tester', seenCtl: 9 })); location.reload(); 1`); await wait(3);
