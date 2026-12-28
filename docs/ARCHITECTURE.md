@@ -25,7 +25,7 @@ scripts/  bake-terrain.mjs   builds the maps at install time
 
 **Team battles.** `Room` gives every pilot a side, keeps the team score, and fills empty seats with computer pilots when the match starts. A friend who joins late replaces one, and a leaver is replaced by one. Any browser can be told apart by `PROTOCOL`: rooms refuse a page from an older build.
 
-**Voice chat.** The match link carries only the set-up messages. Sound goes over its own WebRTC connection between each pair of browsers, and in the team channel the sender swaps the track for silence towards the other side, so an enemy never receives your voice. It plays through a light radio filter. Nothing passes a server and nothing is recorded.
+**Voice chat.** Sound goes over its own WebRTC connection between each pair of browsers. Until that stands, or where a network blocks it (there is no TURN server), `relay.ts` sends 12 kHz ADPCM through the match link as message `a`, about 6 kB a second while somebody speaks. In both cases, in the team channel the sender swaps the track for silence towards the other side, so an enemy never receives your voice. It plays through a light radio filter. Nothing is recorded or stored.
 
 **Differences from the original brief**
 

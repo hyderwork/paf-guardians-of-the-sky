@@ -1,5 +1,13 @@
 [
   {
+    "v": "0.7.6",
+    "items": [
+      "Voice chat now works on every network, mobile data too",
+      "Test your microphone in Settings",
+      "New ejection: rocket seat with the pilot in it, then a real parachute"
+    ]
+  },
+  {
     "v": "0.7.5",
     "items": [
       "Fire and smoke are smooth on Intel graphics, without square edges"

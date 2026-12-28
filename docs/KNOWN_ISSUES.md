@@ -3,7 +3,7 @@
 - **It does not look like Unreal Engine 5.** It is a strong browser renderer: no ray tracing, no screen-space reflections, and terrain detail comes from generated textures.
 - The four jets are modelled from general knowledge of their shapes, not from measured drawings. Small proportions will be off. All four share one cockpit layout. Their performance numbers are invented for play.
 - **Radio voices are computer-generated** (Kokoro-82M). A few lines are Urdu spoken by a voice that was not made for Urdu, so the accent is off.
-- **Voice chat can fail** where the match itself works. It always goes directly from browser to browser, with no relay server, so strict mobile networks can block it. The game says so when that happens.
+- Voice chat goes directly between two devices where the networks allow it. Where they do not, it goes through the match connection in telephone quality, with a little more delay.
 - When a friend turns on voice chat you hear them straight away. Use Mute, or leave voice chat, if you do not want that. On iPhone the system may lower the game's sound quality while the microphone is in use.
 - Random diving close to the ground can still end in a crash on Ice Wall, where the slopes are steepest.
 - **Rooms run on the game server on Vercel** (`guardians-of-the-sky.vercel.app`, free plan), so friends can join from any network or country. If the server is asleep, over its free monthly allowance or unreachable, the game falls back to a direct room, which can fail when both players are behind strict mobile networks.
@@ -17,7 +17,6 @@
 - Ctrl+W can close the tab outside full screen.
 - The world repeats every 49 km, and buildings have no collision.
 - **Big team rooms lean on the owner's phone and upload.** Without a server the owner's browser runs the match for everybody and sends each friend up to about 45 KB a second, so with seven friends about 300 KB a second. Wi-Fi is recommended for the owner. Fights with more than four jets send 15 updates a second instead of 30.
-- Voice chat in a team opens one direct connection for each pair of pilots. It can work with some friends and fail with others.
 - Team kills and missiles pass through your own side. Aircraft do not collide with each other.
 - Online modes are 1v1 and team battle. Accounts (Google sign-in) keep rank, results, callsign and jet. Friends lists, campaign and the rest are not built.
 - **Accounts live in a free Supabase project** (`guardians-of-the-sky`). Supabase pauses a free project after about a week with too little use; sign-in then fails until the owner resumes it in the dashboard. Playing as a guest always works.

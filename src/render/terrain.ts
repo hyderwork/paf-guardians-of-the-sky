@@ -185,7 +185,7 @@ void main(){
 
   float sun=max(dot(N,uSun),0.), sh=texture2D(uShadow,uv).r*cloudShade(wp);
   // soft aircraft shadow from its top-view silhouette
-  for(int i=0;i<2;i++){ if((i==0?uPlOn.x:uPlOn.y)<.5) continue; vec3 cd=cross(uPlC[i]-vWR,uSun); if(dot(cd,cd)>uPlR[i]) continue; vec3 o=(uPl[i]*vec4(vWR,1.)).xyz, l=mat3(uPl[i])*uSun; if(abs(l.y)>.05){ float t=-o.y/l.y; if(t>0.&&t<900.){ vec2 q=(o+l*t).xz*vec2(1.,-1.)/17.+.5; if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))) sh*=1.-textureLod(uSil,q,clamp(log2(1.+t*.16),0.,6.)).r*.95*(1.-smoothstep(300.,900.,t)); } } }
+  ${/* written out twice: indexing these lists in a loop crashes some Android graphics drivers */ [0, 1].map((i) => `if(${i ? 'uPlOn.y' : 'uPlOn.x'}>=.5){ vec3 cd=cross(uPlC[${i}]-vWR,uSun); if(!(dot(cd,cd)>uPlR[${i}])){ vec3 o=(uPl[${i}]*vec4(vWR,1.)).xyz, l=mat3(uPl[${i}])*uSun; { float t=abs(l.y)>.05?-o.y/l.y:-1.; if(t>0.&&t<900.){ vec2 q=(o+l*t).xz*vec2(1.,-1.)/17.+.5; if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))) sh*=1.-textureLod(uSil,clamp(q,0.,1.),clamp(log2(1.+max(t,0.)*.16),0.,6.)).r*.95*(1.-smoothstep(300.,900.,t)); } } }}`).join(' ')}
   vec3 amb=1.35*mix(uAmbDn,mix(uAmbUp,vec3(dot(uAmbUp,vec3(.33))),.3),.5+.5*N.y)*ao*mix(.6,1.,smoothstep(.0,.55,rk+sW));
   vec3 col=alb/PI*(uSunCol*sun*sh+amb); vec3 Hh=normalize(V+uSun); float ndh=max(dot(N,Hh),0.), a2=rough*rough*rough*rough; float D=a2/(PI*pow(ndh*ndh*(a2-1.)+1.,2.)); col+=uSunCol*sun*sh*D*spec*.25/max(.25,dot(N,V));
   // water
@@ -205,7 +205,7 @@ void main(){
   #endif
  vec3 wc=bed/PI*(uSunCol*max(uSun.y,0.)*sh+uAmbUp)*.8; vec3 rf=skyLut(normalize(R));
   // the jet itself and its flame, mirrored
-  vec3 Rn=normalize(R); for(int i=0;i<2;i++){ if((i==0?uPlOn.x:uPlOn.y)<.5) continue; vec3 cd=cross(uPlC[i]-vWR,Rn); if(dot(cd,cd)>uPlR[i]*4.) continue; vec3 o=(uPl[i]*vec4(vWR,1.)).xyz, l=mat3(uPl[i])*R; if(abs(l.y)<.03) continue; float t=-o.y/l.y; if(t<0.||t>500.) continue; vec2 b=(o+l*t).xz, q=b*vec2(1.,-1.)/17.+.5; float fd=1.-smoothstep(120.,500.,t); if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))) rf=mix(rf,(uAmbDn*.6+uAmbUp*.2)*.12,textureLod(uSil,q,clamp(log2(1.+t*.09),0.,5.)).r*fd*.92); b.y-=9.5; rf+=uPlAb[i].rgb*exp(-b.x*b.x*.5-b.y*b.y*.09)*fd*uPlAb[i].a; }
+  vec3 Rn=normalize(R); ${/* written out twice: indexing these lists in a loop crashes some Android graphics drivers */ [0, 1].map((i) => `if(${i ? 'uPlOn.y' : 'uPlOn.x'}>=.5){ vec3 cd=cross(uPlC[${i}]-vWR,Rn); if(!(dot(cd,cd)>uPlR[${i}]*4.)){ vec3 o=(uPl[${i}]*vec4(vWR,1.)).xyz, l=mat3(uPl[${i}])*R; float t=abs(l.y)<.03?-1.:-o.y/l.y; if(!(t<0.||t>500.)){ vec2 b=(o+l*t).xz, q=b*vec2(1.,-1.)/17.+.5; float fd=1.-smoothstep(120.,500.,t); if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))) rf=mix(rf,(uAmbDn*.6+uAmbUp*.2)*.12,textureLod(uSil,clamp(q,0.,1.),clamp(log2(1.+max(t,0.)*.09),0.,5.)).r*fd*.92); b.y-=9.5; rf+=uPlAb[${i}].rgb*exp(-b.x*b.x*.5-b.y*b.y*.09)*fd*uPlAb[${i}].a; }}}`).join(' ')}
   wc=mix(wc,rf,fr); wc=mix(wc,vec3(.8)/PI*(uSunCol*max(uSun.y,0.)*sh+uAmbUp),min(cap,.8)); float fz=smoothstep(60.,2600.,dist), s=pow(max(dot(normalize(V+uSun),wn),0.),mix(420.,34.,sqrt(fz))); float gl=texture2D(uDet,vXZ/47.+uTime*vec2(.031,.012)).g*texture2D(uDet,vXZ/71.-uTime*vec2(.017,.026)).g*4.; s*=mix(3.,.034,sqrt(sqrt(fz)))*mix(1.,(.35+.9*texture2D(uDet,vXZ/640.+uTime*.004).b)*(.45+.75*gl*gl),fz); wc+=uSunCol*s*sh; col=mix(col,wc,wt); }
   if(uRain>0.) col*=1.-.25*uRain*(1.-sW);
   gl_FragColor=vec4(atmo(col,vWR),1.);

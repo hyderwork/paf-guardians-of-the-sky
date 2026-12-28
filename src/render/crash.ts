@@ -3,11 +3,11 @@ import type { Particles, Glows } from './fx';
 import type { Terrain } from '../../shared/terrain';
 import { paintMaterial, setPaint, type JetParts } from './jet';
 import { applyAtmo } from './atmo';
+import { Ejections } from './eject';
 
 interface Fall { id: number; own: boolean; o: THREE.Group; p: THREE.Vector3; v: THREE.Vector3; roll: number; spin: number; t: number; acc: number; k: number; straight: boolean; whole: boolean; hull: THREE.Object3D; phase: number }
 interface Site { p: THREE.Vector3; t: number; acc: number; k: number; o: THREE.Object3D | null; pop: number }
 interface Torn { o: THREE.Mesh; p: THREE.Vector3; v: THREE.Vector3; ax: THREE.Vector3; t: number; acc: number }
-interface Chute { own: boolean; o: THREE.Group; p: THREE.Vector3; v: THREE.Vector3; t: number; dome: THREE.Object3D }
 export interface CrashHooks { boom(p: THREE.Vector3, big: number, own: boolean): void }
 
 /** The painted skin with the outer right wing torn off, and that wing on its own. Cut once for each aircraft type. */
@@ -22,10 +22,10 @@ const R = () => Math.random() * 2 - 1, FWD = new THREE.Vector3(0, 0, -1);
 
 /** Aircraft that have been shot down: they burn, roll over, dive and hit the ground, and the wreck goes on burning there. */
 export class Crashes {
-  falls: Fall[] = []; sites: Site[] = []; private torn: Torn[] = []; private chutes: Chute[] = []; /** the last point where your own jet hit the ground */ ownHit: { p: THREE.Vector3; t: number } | null = null;
-  constructor(private scene: THREE.Scene, private P: Particles, private T: () => Terrain, private tex: number, private hooks: CrashHooks) {}
+  falls: Fall[] = []; sites: Site[] = []; private torn: Torn[] = []; /** pilots who got out */ out: Ejections; /** the last point where your own jet hit the ground */ ownHit: { p: THREE.Vector3; t: number } | null = null;
+  constructor(private scene: THREE.Scene, private P: Particles, private T: () => Terrain, private tex: number, private hooks: CrashHooks) { this.out = new Ejections(scene, P); }
   /** does the slow part (cutting the model) before anybody is shot down */
-  prep(j: JetParts, span: number) { cut(j.kind, this.body(j).geometry, span); }
+  prep(j: JetParts, span: number, cam: THREE.Vector3) { cut(j.kind, this.body(j).geometry, span); this.out.warm(cam); }
   private body(j: JetParts) { return j.ext.children.find((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === j.mat) as THREE.Mesh; }
   private copy(j: JetParts, skin: number, span: number, whole: boolean): THREE.Object3D {
     const key = skin * 8 + j.kind; let m = burnt.get(key); if (!m) { m = paintMaterial(skin, this.tex, j.kind); m.userData.u.uDmg.value = 1; setPaint(m, skin, this.tex, 0.55); m.side = THREE.DoubleSide; burnt.set(key, m); } const o = j.ext.clone(true), c = cut(j.kind, this.body(j).geometry, span), src = this.body(j), box = new THREE.Vector3();
@@ -34,19 +34,13 @@ export class Crashes {
   }
   /** `how`: 'eject' leaves the aircraft whole and puts the pilot under a parachute */
   down(id: number, own: boolean, j: JetParts, skin: number, span: number, p: THREE.Vector3, q: THREE.Quaternion, v: THREE.Vector3, how: string, k: number) {
+    if (own) for (const e of this.out.list) e.own = false;
     if (how === 'crash') { const o = new THREE.Group(); o.add(this.copy(j, skin, span, false)); o.scale.setScalar(k); this.scene.add(o); this.impact(p.clone().setY(this.T().height(p.x, p.z)), v, k, own, o); return; } const whole = how === 'eject'; while (this.falls.length > 4) this.falls.shift()!.o.removeFromParent();
     const hull = this.copy(j, skin, span, whole), o = new THREE.Group(); o.add(hull); o.position.copy(p); this.scene.add(o); const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); this.falls.push({ id, own, o, p: p.clone(), v: v.clone().clampLength(90, 330), roll: e.z, spin: whole ? 0.35 : 1.2, t: 0, acc: 0, k, straight: false, whole, hull, phase: Math.random() * 6 });
     if (!whole) { const c = cut(j.kind, this.body(j).geometry, span), w = new THREE.Mesh(c.wing, burnt.get(skin * 8 + j.kind)!); w.position.copy(p); w.quaternion.copy(q); w.scale.setScalar(k); this.scene.add(w); while (this.torn.length > 4) this.torn.shift()!.o.removeFromParent(); const r = new THREE.Vector3(1, 0.5, 0.4).applyQuaternion(q); this.torn.push({ o: w, p: p.clone(), v: v.clone().multiplyScalar(0.82).addScaledVector(r, 24), ax: new THREE.Vector3(R(), R(), 2 + R()).normalize(), t: 0, acc: 0 }); }
-    else { const c = this.chute(); c.o.position.copy(p); this.scene.add(c.o); this.chutes.push({ ...c, own, p: p.clone().add(new THREE.Vector3(0, 4, 0)), v: v.clone().multiplyScalar(0.75).add(new THREE.Vector3(0, 34, 0)), t: 0 }); }
+    else this.out.add(own, j, this.falls[this.falls.length - 1], k);
   }
-  private chute() {
-    const o = new THREE.Group(), dome = new THREE.Group(), g = new THREE.SphereGeometry(3.6, 20, 8, 0, Math.PI * 2, 0, 1.25), n = g.getAttribute('position').count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const s = (i % 21) % 4 < 2; col.set(s ? [0.85, 0.32, 0.08] : [0.86, 0.86, 0.82], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }); m.onBeforeCompile = applyAtmo; const d = new THREE.Mesh(g, m); d.position.y = 4.6; dome.add(d);
-    const pts: number[] = []; for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; pts.push(Math.cos(a) * 3.4, 5.75, Math.sin(a) * 3.4, 0, 0.6, 0); } const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); dome.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x9a9a92 })));
-    const man = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.9, 4, 10), new THREE.MeshStandardMaterial({ color: 0x3f4a35, roughness: 0.95 })), head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0xc8cbc4, roughness: 0.5 })); for (const k of [man, head]) (k.material as THREE.Material).onBeforeCompile = applyAtmo; head.position.y = 0.85; o.add(dome, man, head); return { o, dome };
-  }
-  clear() { for (const l of [this.falls, this.torn, this.chutes]) for (const f of l) f.o.removeFromParent(); for (const s of this.sites) s.o?.removeFromParent(); this.falls = []; this.torn = []; this.chutes = []; this.sites = []; this.ownHit = null; }
-  /** your own parachute after an ejection */
-  chuteAt() { return this.chutes.find((c) => c.own && c.t < 6)?.p; }
+  clear() { this.out.clear(); for (const l of [this.falls, this.torn]) for (const f of l) f.o.removeFromParent(); for (const s of this.sites) s.o?.removeFromParent(); this.falls = []; this.torn = []; this.sites = []; this.ownHit = null; }
   own() { return this.falls.find((f) => f.own); }
   /** seconds until this aircraft reaches the ground, at the speed it is falling now */
   eta(f: Fall) { const T = this.T(); let y = f.p.y, vy = f.v.y; for (let t = 0; t < 14; t += 0.2) { vy = Math.max(vy - 17 * 0.2, -260); y += vy * 0.2; if (y < T.height(f.p.x + f.v.x * t * 0.8, f.p.z + f.v.z * t * 0.8)) return t; } return 14; }
@@ -64,7 +58,7 @@ export class Crashes {
       const g = T.height(f.p.x, f.p.z); if (f.p.y > g + 1.5 && f.t < 40) return true; const u = THREE.MathUtils.clamp((was.y - g) / Math.max(0.01, was.y - f.p.y), 0, 1); f.p.lerpVectors(was, f.p, u); f.p.y = T.height(f.p.x, f.p.z); this.impact(f.p, f.v, big, f.own, f.o); return false;
     });
     this.torn = this.torn.filter((q) => { q.t += dt; const s = q.v.length(); q.v.multiplyScalar(Math.max(0, 1 - dt * 0.004 * s)); q.v.y -= 9.8 * dt; q.p.addScaledVector(q.v, dt); q.o.position.copy(q.p); q.o.quaternion.premultiply(Q.setFromAxisAngle(q.ax, dt * 5.5)); q.acc += dt * 20 * k; while (q.acc > 1) { q.acc--; if (q.t < 6) { W.set(2.4, 0, 1.4).multiplyScalar(q.o.scale.x).applyQuaternion(q.o.quaternion).add(q.p); P.add(0, W.x, W.y, W.z, q.v.x * 0.1, q.v.y * 0.1, q.v.z * 0.1, 2.4, 0.7, 4); if (q.t < 3) P.add(1, W.x, W.y, W.z, q.v.x * 0.6, q.v.y * 0.6, q.v.z * 0.6, 0.3, 0.6, 1.5); } } if (q.t < 25 && q.p.y > T.height(q.p.x, q.p.z)) return true; q.o.removeFromParent(); return false; });
-    this.chutes = this.chutes.filter((c) => { c.t += dt; const open = THREE.MathUtils.clamp((c.t - 1.1) / 0.8, 0, 1), s = c.v.length(); c.v.multiplyScalar(Math.max(0, 1 - dt * (0.004 + open * 0.11) * s)); c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.o.position.copy(c.p); c.o.rotation.set(Math.sin(c.t * 1.3) * 0.16 * open, 0, Math.cos(c.t * 1.1) * 0.16 * open); c.dome.visible = c.t > 0.9; c.dome.scale.set(0.15 + open * 0.85, 0.6 + open * 0.4, 0.15 + open * 0.85); if (c.t < 0.5) P.add(1, c.p.x, c.p.y - 1, c.p.z, c.v.x * 0.8, c.v.y * 0.4, c.v.z * 0.8, 0.3, 0.5, 1.4); if (c.t < 45 && c.p.y > T.height(c.p.x, c.p.z) + 1) return true; c.o.removeFromParent(); return false; });
+    this.out.update(dt, k, G, (x, z) => T.height(x, z));
     // burning wreckage on the ground: flames, embers and a tall column of black smoke
     this.sites = this.sites.filter((s) => {
       s.t += dt; const f = THREE.MathUtils.clamp((26 - s.t) / 8, 0, 1), far = s.p.distanceTo(cam) > 9000; if (!far) { s.acc += dt * 26 * k * (0.35 + f * 0.65); while (s.acc > 1) { s.acc--; const r = Math.random(), a = Math.random() * 6.28, x = s.p.x + Math.cos(a) * r * 7 * s.k, z = s.p.z + Math.sin(a) * r * 7 * s.k, y = T.height(x, z); if (Math.random() < 0.55) P.add(1, x, y + 0.6, z, R() * 2, 9 + Math.random() * 9, R() * 2, 0.7 + Math.random() * 0.7, 2.6 * s.k * f, 5.2 * s.k * f); if (Math.random() < 0.5) P.add(7, x * 0.6 + s.p.x * 0.4, y + 4 * s.k, z * 0.6 + s.p.z * 0.4, 7 + R() * 3, 34 + Math.random() * 22, 4 + R() * 3, 7 + Math.random() * 4, 4 * s.k, 15 * s.k); if (Math.random() < 0.2 * f) P.add(2, x, y + 1, z, R() * 16, 22 + Math.random() * 22, R() * 16, 1.6, 0.32, 0.08); } if (f > 0) { W.copy(s.p).y += 3; G.put(W, 26 * s.k, (0.32 + Math.random() * 0.14) * f, 7, 2.6, 0.7); } }
