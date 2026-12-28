@@ -1,5 +1,12 @@
 [
   {
+    "v": "0.7.3",
+    "items": [
+      "Faster on small laptops and phones: the water no longer slows the whole picture",
+      "No more missing squares of sea when you fly low"
+    ]
+  },
+  {
     "v": "0.7.2",
     "items": [
       "Much smoother on phones and small laptops",

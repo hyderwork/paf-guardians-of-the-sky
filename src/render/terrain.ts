@@ -66,7 +66,7 @@ export class TerrainView {
     this.geo.instanceCount = this.count; this.aN.needsUpdate = this.aM.needsUpdate = true;
   }
   private node(L: number, i: number, j: number, c: THREE.Vector3, far: number) {
-    const s = this.LEAF * (1 << L), x = i * s, z = j * s, mm = this.mm[L], M = mm.n, off = M / 2, k = ((((j + off) % M) + M) % M) * M + ((((i + off) % M) + M) % M), lo = mm.min[k] - 10, hi = mm.max[k] + 20;
+    const s = this.LEAF * (1 << L), x = i * s, z = j * s, mm = this.mm[L], M = mm.n, off = M / 2, k = ((((j + off) % M) + M) % M) * M + ((((i + off) % M) + M) % M), lo = Math.max(mm.min[k], this.T.water) - 10, hi = Math.max(mm.max[k], this.T.water) + 20; // the sea is drawn at its surface, not at its bed: without this, tiles near a low jet went missing
     const dx = Math.max(x - c.x, 0, c.x - x - s), dz = Math.max(z - c.z, 0, c.z - z - s), dy = Math.max(lo - c.y, 0, c.y - hi), d2 = dx * dx + dz * dz; if (d2 > far * far) return;
     this.bx.min.set(x, lo, z); this.bx.max.set(x + s, hi, z + s); if (!this.fr.intersectsBox(this.bx)) return;
     const rg = this.LEAF * this.range; if (L > 0 && Math.sqrt(d2 + dy * dy) < rg * (1 << (L - 1))) { for (let q = 0; q < 4; q++) this.node(L - 1, i * 2 + (q & 1), j * 2 + (q >> 1), c, far); return; }
@@ -190,12 +190,15 @@ void main(){
   vec3 col=alb/PI*(uSunCol*sun*sh+amb); vec3 Hh=normalize(V+uSun); float ndh=max(dot(N,Hh),0.), a2=rough*rough*rough*rough; float D=a2/(PI*pow(ndh*ndh*(a2-1.)+1.,2.)); col+=uSunCol*sun*sh*D*spec*.25/max(.25,dot(N,V));
   // water
   float wt=1.-smoothstep(uWater-1.2,uWater+.4,h);
-  if(wt>.001){ vec2 a=vXZ+vec2(uTime*1.6,uTime*2.2); vec3 wn=normalize(vec3((texture2D(uDetN,a/61.).ba-.5)*.16+(texture2D(uDetN,(vXZ-a*.3)/17.).ba-.5)*.14*lodF,1.).xzy); wn.y=1.;
+  if(wt>.001){ vec2 a=vXZ+vec2(uTime*1.6,uTime*2.2); vec2 w17=texture2D(uDetN,(vXZ-a*.3)/17.).ba-.5; vec3 wn=normalize(vec3((texture2D(uDetN,a/61.).ba-.5)*.16+w17*.14*lodF,1.).xzy); wn.y=1.;
   #if BIOME==2
    wn.xz+=(texture2D(uDetN,vXZ/210.+uTime*vec2(.006,.009)).ba-.5)*.34+(texture2D(uDetN,vXZ/830.-uTime*vec2(.002,.003)).ba-.5)*.22;
   #endif
   // air pressed down by a low jet: rings and torn little waves
-  float cap=0.; for(int i=0;i<2;i++){ if(uWash[i].z<=0.) continue; vec2 d=vWR.xz-uWash[i].xy; float r=length(d); if(r>140.) continue; vec2 z1=texture2D(uDetN,vXZ/23.+uTime*vec2(.05,.03)).ba-.5; r+=(z1.x+z1.y)*16.; float f=uWash[i].z*exp(-max(r,0.)/(20.+uWash[i].w*.5)); wn.xz+=d/max(length(d),1.)*sin(r*.8-uTime*10.)*f*.09+(texture2D(uDetN,vXZ/7.+uTime*vec2(.31,.2)).ba-.5)*f*1.7+z1*f*1.1; cap+=smoothstep(.56,.86,texture2D(uDet,vXZ/38.+uTime*vec2(.02,-.013)).g*.5+texture2D(uDet,vXZ/13.-uTime*vec2(.03,.014)).b*.34+texture2D(uDet,vXZ/5.).g*.2)*f*.55*(1.-smoothstep(90.,260.,dist)); }
+  float cap=0.; { vec2 d0=vWR.xz-uWash[0].xy, d1=vWR.xz-uWash[1].xy; float jit=(w17.x+w17.y)*9., r0=max(length(d0)+jit,0.), r1=max(length(d1)+jit,0.); // no texture reads of its own: a loop with six of them cost 10 ms a frame on an Intel HD 520
+    float f0=uWash[0].z*exp(-r0/(20.+uWash[0].w*.5)), f1=uWash[1].z*exp(-r1/(20.+uWash[1].w*.5)), f=f0+f1;
+    wn.xz+=w17*f*1.5+(d0*(sin(r0*.8-uTime*10.)*f0/(r0+1.))+d1*(sin(r1*.8-uTime*10.)*f1/(r1+1.)))*.09;
+    cap=smoothstep(.2,.42,w17.x-w17.y*.6+(d2.g-.5)*.25)*f*.5*(1.-smoothstep(90.,260.,dist)); }
   wn=normalize(wn); float fr=.02+.98*pow(1.-max(dot(wn,V),0.),5.); vec3 R=reflect(-V,wn); R.y=abs(R.y)+.01; float dep=clamp((uWater-h)/8.,0.,1.); vec3 bed=mix(vec3(.16,.2,.18),vec3(.025,.11,.115),dep);
   #if BIOME==2
     { float dp=uWater-h, wv=texture2D(uDet,vXZ/90.+uTime*.01).b; bed=mix(vec3(.12,.27,.25),vec3(.012,.085,.115),smoothstep(0.,14.,dp)); bed=mix(bed,vec3(.006,.032,.058),smoothstep(10.,42.,dp)); float fo=smoothstep(.55,1.,sin(dp*2.6+uTime*.9+wv*5.)*.5+.5)*(1.-smoothstep(.4,4.5,dp)); fo=max(fo,(1.-smoothstep(0.,.7,dp))*.9); fo=max(fo,smoothstep(.80,.88,texture2D(uDet,vXZ/57.+vec2(uTime*.012,0.)).g*.6+texture2D(uDet,vXZ/310.).b*.45)*.35*(1.-smoothstep(1500.,6000.,dist))); bed=mix(bed,vec3(.75),clamp(fo,0.,1.)*.85); }
