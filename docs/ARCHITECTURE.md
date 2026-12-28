@@ -12,6 +12,7 @@ api/      ws.ts       the same server as a Vercel Function
 src/      render/     terrain, atmosphere, clouds, aircraft, cockpit, effects, post-processing
           game/       input, prediction, interpolation, transports (local, server, peer)
           game/       chatter.ts decides what is said on the radio, voice.ts is the voice chat link
+          ui/         loading.ts (loading screen, pictures in public/load were rendered with the game), icons.ts
           ui/ audio/  HUD, menus, touch controls, sound (recorded weapons, synthesised engine), radio.ts plays the calls
 scripts/  bake-terrain.mjs   builds the maps at install time
           build-voice.py     renders the radio lines with Kokoro-82M (run by hand; results are in public/vox)

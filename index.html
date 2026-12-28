@@ -11,13 +11,14 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23072a19'/%3E%3Cpath d='M16 3l3 11 10 7v3l-10-3-1 5 3 2v1l-5-1-5 1v-1l3-2-1-5-10 3v-3l10-7z' fill='%23e6efe9'/%3E%3C/svg%3E">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="preload" href="./terrain/valley.bin.gz" as="fetch" crossorigin>
+<meta property="og:type" content="website"><meta property="og:url" content="https://hyderwork.github.io/paf-guardians-of-the-sky/"><meta property="og:image" content="https://hyderwork.github.io/paf-guardians-of-the-sky/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <canvas id="gl"></canvas><canvas id="hud"></canvas>
 <div id="touch" hidden></div>
 <div id="ui"></div>
-<div id="boot"><div class="bt"><small>UNOFFICIAL FICTIONAL FLIGHT GAME</small><h1>GUARDIANS<br>OF THE SKY</h1></div><div class="bar"><i></i></div><p id="bootmsg">Loading</p></div>
+<div id="boot"><div class="bg"></div><div class="cap"></div><div class="bt"><small>UNOFFICIAL FICTIONAL FLIGHT GAME</small><h1>GUARDIANS<br>OF THE SKY</h1></div><p class="tip"></p><div class="bar"><i></i></div><div class="bl"><p id="bootmsg">Loading</p><span class="pct">0%</span></div></div>
+<script>(function(){var m=['valley','coast','glacier','desert'],k=m[Math.floor(Math.random()*4)],p='valley';try{p=JSON.parse(localStorage.getItem('paf-prefs')||'{}').map||p}catch(e){}window.__first=k;var i=new Image();i.className='in';i.alt='';i.fetchPriority='high';i.src='./load/'+k+'.webp';document.querySelector('#boot .bg').append(i);if(m.indexOf(p)>=0){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='';l.href='./terrain/'+p+'.bin.gz';document.head.append(l)}})()</script>
 <div id="rot"><div><svg viewBox="0 0 48 48" width="56"><rect x="16" y="6" width="16" height="30" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 30a18 18 0 0 0 14 13m-4 1 4-1-1-4" fill="none" stroke="currentColor" stroke-width="2"/></svg><p>Turn your phone sideways to fly</p></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

@@ -86,7 +86,7 @@ export class Sound {
   gear() { this.shot({ f: 380, f1: 520, t: 1.8, v: 0.16, type: 'bandpass', q: 5 }); this.shot({ f: 160, f1: 50, t: 0.25, v: 0.9, brown: true, delay: 1.85 }); }
   sonic() { this.shot({ f: 420, f1: 34, t: 1.5, v: 2.2, brown: true, rev: true }); this.shot({ f: 420, f1: 34, t: 1.3, v: 1.8, brown: true, delay: 0.09, rev: true }); }
   thunder() { this.shot({ f: 500, f1: 30, t: 4.5, v: 1.1, brown: true, delay: 0.6 + Math.random() * 1.8, rev: true }); }
-  click() { this.tone(1900, 0.03, 0.035, 'triangle', 1400); }
+  click() { this.tone(620, 0.07, 0.05, 'sine', 940); this.tone(2400, 0.012, 0.018, 'triangle', 1700); }
   hover() { this.tone(2600, 0.014, 0.012, 'sine'); }
   count(go: boolean) { this.tone(go ? 1180 : 740, go ? 0.5 : 0.14, 0.09, 'triangle'); }
   warn(kind: 'missile' | 'lock' | 'seek' | 'pull' | 'stall' | '', now: number) { if (!this.ctx || !kind || now < this.beepT) return; if (kind === 'missile') { this.tone(1950, 0.07, 0.085); this.beepT = now + 0.13; } else if (kind === 'lock') { this.tone(1080, 0.12, 0.05, 'square'); this.beepT = now + 0.16; } else if (kind === 'seek') { this.tone(700, 0.06, 0.035, 'square'); this.beepT = now + 0.34; } else if (kind === 'pull') { this.tone(520, 0.18, 0.1, 'sawtooth', 920); this.beepT = now + 0.42; } else { this.tone(340, 0.16, 0.06, 'square'); this.beepT = now + 0.24; } }
