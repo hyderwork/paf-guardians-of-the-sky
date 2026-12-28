@@ -31,7 +31,7 @@ export function localLink(terrain: Terrain, name: string, s: Partial<Settings>, 
   setTimeout(() => { h.join(c, name, undefined, look.jet, look.skin); if (bot) h.room.addPlayer(bot, true); h.message(c, { t: 'start' }); stop = ticker(30, () => { const p = h.seats[0]?.p; if (!p || h.room.phase !== 'live' || p.ack === 0 || p.queue.length) h.tick(); }); }, 0); /* solo waits for you: a slow frame or a hidden tab never flies the jet without you */ (l as any).host = h; return l;
 }
 
-const keep = (code: string, tok?: string): string | undefined => { try { if (tok) sessionStorage.setItem('paf-seat-' + code, tok); return sessionStorage.getItem('paf-seat-' + code) ?? undefined; } catch { return tok; } }; // survives a page reload
+const keep = (code: string, tok?: string): string | undefined => { try { if (tok) sessionStorage.setItem('gots-seat-' + code, tok); return sessionStorage.getItem('gots-seat-' + code) ?? undefined; } catch { return tok; } }; // survives a page reload
 const visible = () => document.visibilityState === 'visible';
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function openWs(first: any): Promise<{ ws: WebSocket; welcome: any }> {
@@ -50,7 +50,7 @@ export async function serverLink(name: string, look: Look, make: { create?: Part
 }
 
 // ---- peer rooms: the creator's browser is the authoritative host, friends connect over WebRTC ----
-const PID = (c: string) => 'paf-gots-v1-' + c.toLowerCase(), ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PID = (c: string) => 'gots-v1-' + c.toLowerCase(), ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }] };
 const BROKER = (() => { const v: string = new URLSearchParams(location.search).get('broker') || (import.meta as any).env?.VITE_PEER_HOST || ''; if (!v) return {}; const u = new URL(v); return { host: u.hostname, port: +(u.port || (u.protocol === 'https:' ? 443 : 80)), path: u.pathname, secure: u.protocol === 'https:' }; })(); // optional self-hosted PeerServer
 async function peer(id?: string): Promise<any> { const { Peer } = await import('peerjs'); return new Promise((res, rej) => { const p = id ? new Peer(id, { config: ICE, debug: 0, ...BROKER }) : new Peer({ config: ICE, debug: 0, ...BROKER } as any), t = setTimeout(() => { p.destroy(); rej(new LinkError('NETWORK')); }, 12000); p.on('open', () => { clearTimeout(t); res(p); }); p.on('error', (e: any) => { clearTimeout(t); rej(new LinkError(e.type === 'unavailable-id' ? 'TAKEN' : 'NETWORK')); }); }); }

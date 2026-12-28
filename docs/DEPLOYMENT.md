@@ -19,7 +19,7 @@ Costs: the Hobby plan is free and for non-commercial use, with a monthly allowan
 `Dockerfile` runs the same server as one long-lived process on `$PORT`.
 
 ```bash
-docker build -t paf-server . && docker run -p 8787:8787 paf-server
+docker build -t guardians-server . && docker run -p 8787:8787 guardians-server
 ```
 
 Put HTTPS in front of it and build the page with `VITE_WS_URL=wss://your-host`. These hosts normally charge a small monthly fee. Nothing has been bought.

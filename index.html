@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
-<title>PAF: Guardians of the Sky</title>
+<title>Guardians of the Sky</title>
 <meta name="description" content="Unofficial, fictional fighter-jet dogfight game in your browser. Fly over Karakoram-style mountains and duel a friend with one link.">
 <meta name="theme-color" content="#04100b">
-<meta property="og:title" content="PAF: Guardians of the Sky">
+<meta property="og:title" content="Guardians of the Sky">
 <meta property="og:description" content="Join my dogfight. Opens in the browser, nothing to install.">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23072a19'/%3E%3Cpath d='M16 3l3 11 10 7v3l-10-3-1 5 3 2v1l-5-1-5 1v-1l3-2-1-5-10 3v-3l10-7z' fill='%23e6efe9'/%3E%3C/svg%3E">
@@ -19,7 +19,7 @@
 <div id="ui"></div>
 <div id="boot" class="main"><div class="bg"><div class="poster"><div class="far"><img src="./load/poster.webp" alt="" fetchpriority="high"><i class="fire"></i><i class="fl"></i><i class="sunl"></i></div><img class="hero" src="./load/hero.webp" alt="" fetchpriority="high"><div class="wisps"><i></i><i></i><i></i><i></i></div></div></div><div class="cap"></div>
 <div class="bt"><h1><span>GUARDIANS</span> <span>OF THE SKY</span></h1><small>UNOFFICIAL FICTIONAL FLIGHT GAME</small></div><p class="tip"></p><div class="bar"><i></i></div><div class="bl"><p id="bootmsg">Loading</p><span class="pct">0%</span></div><button class="press" hidden></button></div>
-<script>(function(){var p='valley';try{p=JSON.parse(localStorage.getItem('paf-prefs')||'{}').map||p}catch(e){}if(!window.Capacitor&&['valley','coast','glacier','desert'].indexOf(p)>=0){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='';l.href='./terrain/'+p+'.bin.gz';document.head.append(l)}})()</script>
+<script>(function(){var p='valley';try{p=JSON.parse(localStorage.getItem('gots-prefs')||'{}').map||p}catch(e){}if(!window.Capacitor&&['valley','coast','glacier','desert'].indexOf(p)>=0){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='';l.href='./terrain/'+p+'.bin.gz';document.head.append(l)}})()</script>
 <div id="rot"><div><svg viewBox="0 0 48 48" width="56"><rect x="16" y="6" width="16" height="30" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 30a18 18 0 0 0 14 13m-4 1 4-1-1-4" fill="none" stroke="currentColor" stroke-width="2"/></svg><p>Turn your phone sideways to fly</p></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

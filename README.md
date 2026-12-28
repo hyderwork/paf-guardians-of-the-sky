@@ -1,4 +1,4 @@
-# PAF: Guardians of the Sky
+# Guardians of the Sky
 
 An unofficial, fictional fighter-jet dogfight game that runs in the browser. Fly one of four jets over mountains, ice, desert or a coastal city, alone or against a friend who joins from a link.
 
@@ -6,7 +6,7 @@ An unofficial, fictional fighter-jet dogfight game that runs in the browser. Fly
 
 Friends join with a room code from any network or country. Matches run on a small game server.
 
-**Android app (test version):** [Download the APK](https://github.com/hyderwork/paf-guardians-of-the-sky/releases/download/android-test/Guardians-test.apk). Android 8 or later, about 24 MB. Your phone asks once whether your browser may install apps.
+**Android app (test version):** [Download the APK](https://www.guardianofsky.online/app). Android 8 or later, about 24 MB. Your phone asks once whether your browser may install apps.
 
 ![Dogfight](docs/dogfight.jpg)
 
@@ -14,7 +14,7 @@ Friends join with a room code from any network or country. Matches run on a smal
 
 ![Four maps, four jets](docs/maps-and-jets.jpg)
 
-It is not made by, endorsed by, or connected to the Pakistan Air Force. Performance, weapons, bases and events are invented.
+It is not made by, endorsed by, or connected to any air force. Performance, weapons, bases and events are invented.
 
 ## What is in this build
 
