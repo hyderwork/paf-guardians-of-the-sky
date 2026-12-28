@@ -15,6 +15,7 @@
 | Console-style buttons: stick, gun, reload, missile states, menus, pause and lobby on phone, portrait and desktop sizes. Loading screen on slow and failed downloads | Screenshots and touch events in headless Chrome |
 | Voice chat over both kinds of room, one against one: turn on, hear each other, mute, microphone off, leave, join again | Two headless Chrome processes on one machine with an artificial microphone tone; sound level measured on the receiving side |
 | Radio lines are understandable, alone and over a full afterburner take-off | Speech recogniser (Whisper base.en) on the clips and on the game's recorded output |
+| Ground alert at 5.2 s and 2.7 s, flying into the ground, scrape and loss of control, head-on collision | Headless Chrome and unit tests |
 | Losing an aircraft: burning fall, cut to the ground, impact, fire; ejection with parachute; flying into terrain; crash on the coast map; tap to go to the team view; 14 losses in 4 s | Headless Chrome, software rendering, pictures checked by eye. Not timed on a phone |
 | 1v1 through the WebSocket server: create, open link, join, settings sync, ready, fight, eject, respawn, chat | Two separate headless Chrome processes, one machine |
 | 1v1 through WebRTC, same steps | Two separate headless Chrome processes, one machine, local broker |

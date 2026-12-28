@@ -2,7 +2,7 @@ import type { Radio } from '../audio/radio';
 import type { GameEvent } from '../../shared/protocol';
 import { BASE } from '../../shared/terrain';
 
-export interface ChatState { me: number; free: boolean; live: boolean; runway: boolean; night: boolean; storm: boolean; morning: boolean; p: number[]; v: number[]; fwd: number[]; speed: number; agl: number; ground: boolean; dead: boolean; gear: number; hp: number; fuel: number; g: number; pull: boolean; lock: number; mis: number; flr: number; rl: number; oob: number; firing: boolean; onTarget: boolean; foe: { p: number[]; v: number[]; dead: boolean } | null; dt: number; team: boolean; /** a computer pilot on our side with an enemy close behind */ help: boolean }
+export interface ChatState { me: number; free: boolean; live: boolean; runway: boolean; night: boolean; storm: boolean; morning: boolean; p: number[]; v: number[]; fwd: number[]; speed: number; agl: number; ground: boolean; dead: boolean; gear: number; hp: number; fuel: number; g: number; pull: boolean; /** the path meets the ground in a few seconds */ low: boolean; /** no control after a hit */ spin: boolean; lock: number; mis: number; flr: number; rl: number; oob: number; firing: boolean; onTarget: boolean; foe: { p: number[]; v: number[]; dead: boolean } | null; dt: number; team: boolean; /** a computer pilot on our side with an enemy close behind */ help: boolean }
 /** what the radio needs to know about the sides */
 export interface Sides { ally(id: number): boolean; bot(id: number): boolean; mine: number; theirs: number; goal: number }
 const pick = <T>(...a: T[]): T => a[(Math.random() * a.length) | 0], near = (a: number) => Math.round(((a % 360) + 360) % 360 / 30) * 30 % 360;
@@ -37,7 +37,7 @@ export class Chatter {
     }
     if (s.dead) return; const dist = Math.hypot(s.p[0] - BASE.x, s.p[2] - BASE.z);
     if (W.ground && !s.ground && s.agl > 12) { W.ground = false; this.flew = true; R.hush('low', 45); if (s.runway) { R.say('me_air', 3, 4); R.say(s.free ? (Math.random() < 0.4 ? 'ur_hafiz' : 'tw_airfree') : 'tw_air', 3, 10); } } else if (s.ground) W.ground = true; if (!s.ground && s.agl > 60) this.flew = true;
-    if (s.pull) void R.betty('by_pull', 1.7); if (s.lock >= 1 && W.lock < 1) void R.betty('by_lock', 5); W.lock = s.lock; if (s.g > 0.82) void R.betty('by_over', 12);
+    if (s.pull) void R.betty('by_pull', 1.7); else if (s.spin) void R.betty('by_hyd', 9); else if (s.low) void R.betty('by_alt', 4.5); if (s.lock >= 1 && W.lock < 1) void R.betty('by_lock', 5); W.lock = s.lock; if (s.g > 0.82) void R.betty('by_over', 12);
     if (s.hp < 42 && !this.burnt) { this.burnt = true; void R.betty(pick('by_fire', 'by_hyd'), 8); if (!s.free) R.say('sn_smoke', 2, 6); } if (s.fuel < 350 && !this.bingo) { this.bingo = true; void R.betty('by_bingo', 30); }
     if (W.mis >= 0 && !s.free) { if (s.mis === 0 && W.mis > 0 && R.every('empty', 20)) R.say('me_empty', 2, 2.5); if (W.rl > 0 && !s.rl) { if (Math.random() < 0.5) void R.betty('by_ready', 5); else R.say('me_rearm', 2, 2.5); } } W.mis = s.mis; W.rl = s.rl; if (s.flr === 1) void R.betty('by_low', 25);
     if (s.oob > 0.2 && R.every('far', 9)) R.say('sn_far', 4, 2); if (s.firing && s.onTarget && R.every('guns', 18)) R.say('me_guns', 2, 0.8);

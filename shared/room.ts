@@ -8,7 +8,7 @@ import { JETS, jetOf } from './jets.js';
 
 /** seconds a full reload keeps the missiles offline */
 export const reloadTime = (mis: number, flares: number, jet = 0) => { const J = jetOf(jet); return (2 + 1.25 * Math.min(4, J.missiles - mis) + (flares < J.flares ? 1 : 0)) * J.reload; };
-export const RULES = { ammo: 200, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 6, teamRespawn: 9 };
+export const RULES = { ammo: 200, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 6, teamRespawn: 9, touch: 9.5, ram: 135, spin: 2 };
 /** Ejection velocity of flare pair n (0..2) in the aircraft frame. The browser uses the same numbers to show its own flares at once. */
 export const flareKick = (n: number, side: number): V3 => [side * [30, 40, 27][n], [-20, 1, 19][n], -28];
 export function flareStep(f: { p: V3; v: V3; t: number }, dt: number) { const v = len(f.v); f.v = mad(mul(f.v, Math.max(0, 1 - (0.08 + v * 0.0009) * dt)), [0, -9.81, 0], dt); f.p = mad(f.p, f.v, dt); }
@@ -19,10 +19,12 @@ interface Flare { id: number; by: number; p: V3; v: V3; t: number }
 
 export interface Player extends PlayerInfo {
   plane: Plane | null; queue: Input[]; last: Input; ack: number; bucket: number; view: number;
-  ammo: number; mis: number; flares: number; misT: number; flrT: number; rl: number; rlMax: number; salvo: number; salvoT: number; flareCd: number; gunT: number; lock: number; lockTo: number; respawn: number; oob: number; prevF: number;
+  ammo: number; mis: number; flares: number; misT: number; flrT: number; rl: number; rlMax: number; salvo: number; salvoT: number; flareCd: number; gunT: number; lock: number; lockTo: number; respawn: number; oob: number; prevF: number; /** seconds without control after a collision or a heavy hit */ out: number; bumpT: number;
   hist: Hist[]; starve: number; hurtBy: number; hurtAt: number; bot_: Bot | null; gone: number; leftGround: boolean; safe: number; tgt: number; tgtT: number; harm: Map<number, number>;
 }
 const AI_NAMES = ['Baaz', 'Uqaab', 'Shikra', 'Bijli', 'Cheetah', 'Zarrar', 'Sher Dil', 'Aandhi', 'Shahbaz', 'Jugnu'];
+/** What the stick does while a pilot has no control: the jet rolls over and drops its nose. Used by the server and by the pilot's own prediction. */
+export const spun = (i: Input, id: number): Input => ({ ...i, p: -34, r: id % 2 ? 92 : -92, y: id % 2 ? 40 : -40, t: 40, f: i.f & F.GEAR, m: 1 });
 const idle = (): Input => ({ seq: 0, p: 0, r: 0, y: 0, t: 75, f: 0, m: 1 });
 const r1 = (v: V3, k = 10) => v.map((x) => Math.round(x * k) / k);
 
@@ -63,7 +65,7 @@ export class Room {
     const used = this.players.map((p) => p.skin); let skin = 0; while (used.includes(skin)) skin++; if (this.teams && bot) skin = team;
     const p: Player = {
       id: this.pid++, name, ready: bot, host: !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, jet: bot ? (this.settings.foe >= 0 ? this.settings.foe : Math.floor(Math.random() * JETS.length)) : 0, k: 0, d: 0, dmg: 0, as: 0, team, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
-      ammo: 0, mis: 0, flares: 0, misT: 0, flrT: 0, rl: 0, rlMax: 0, salvo: 0, salvoT: 0, flareCd: 0, gunT: 0, lock: 0, lockTo: 0, respawn: 0, oob: 0, prevF: 0, hist: [], starve: 0, hurtBy: 0, hurtAt: -1e9, bot_: bot ? new Bot(this.settings.bot) : null, gone: 0, leftGround: false, safe: 0, tgt: 0, tgtT: 0, harm: new Map(),
+      ammo: 0, mis: 0, flares: 0, misT: 0, flrT: 0, rl: 0, rlMax: 0, salvo: 0, salvoT: 0, flareCd: 0, gunT: 0, lock: 0, lockTo: 0, respawn: 0, oob: 0, prevF: 0, out: 0, bumpT: 0, hist: [], starve: 0, hurtBy: 0, hurtAt: -1e9, bot_: bot ? new Bot(this.settings.bot) : null, gone: 0, leftGround: false, safe: 0, tgt: 0, tgtT: 0, harm: new Map(),
     };
     if (bot) p.host = false;
     this.players.push(p); this.dirty = true;
@@ -115,7 +117,7 @@ export class Room {
     this.board(p, at, qheading((Math.atan2(dir[0], -dir[2]) * 180) / Math.PI), 210); p.safe = 2.5;
   }
   private board(p: Player, pos: V3, q: Q4, sp: number) {
-    const J = jetOf(p.jet); p.safe = 0; p.tgt = 0; p.harm.clear(); p.plane = newPlane(pos, q, sp, sp === 0, p.jet); p.ammo = RULES.ammo; p.mis = J.missiles; p.flares = J.flares; p.misT = p.flrT = p.rl = p.salvo = p.flareCd = 0; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.hist = []; p.hurtBy = 0; p.queue = []; p.leftGround = false;
+    const J = jetOf(p.jet); p.safe = 0; p.tgt = 0; p.harm.clear(); p.plane = newPlane(pos, q, sp, sp === 0, p.jet); p.ammo = RULES.ammo; p.mis = J.missiles; p.flares = J.flares; p.misT = p.flrT = p.rl = p.salvo = p.flareCd = 0; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.out = p.bumpT = 0; p.hist = []; p.hurtBy = 0; p.queue = []; p.leftGround = false;
     p.last = { ...idle(), t: sp === 0 ? 0 : 75, f: sp === 0 ? F.GEAR : 0, m: p.last.m }; p.prevF = p.last.f;
     this.events.push({ e: 'spawn', id: p.id });
   }
@@ -153,7 +155,18 @@ export class Room {
       if (p.bot_) this.act(p, { ...p.last });
       this.combat(p);
     }
-    this.move(false);
+    this.collide(); this.move(false);
+  }
+
+  /** Aircraft that touch: a scrape costs armour and control for a moment, a real collision destroys both. */
+  private collide() {
+    const L = this.players; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j], s = a.plane, q = b.plane; if (!s || !q || s.dead || q.dead || (s.ground && q.ground) || a.safe > 0 || b.safe > 0 || a.bumpT > this.k || b.bumpT > this.k || (this.teams && a.team === b.team && a.bot && b.bot)) continue;
+      const rv = sub(s.v, q.v), d1 = sub(s.p, q.p); if (len(d1) > 60) continue; const d0 = mad(d1, rv, -TICK), dd = sub(d1, d0), u = clamp(-dot(d0, dd) / (dot(dd, dd) || 1), 0, 1), c = mad(d0, dd, u), D = len(c); if (D > RULES.touch) continue; // closest approach within this tick
+      const hit = len(rv), at: V3 = mad(q.p, d1, 0.5), n: V3 = D > 0.5 ? [c[0] / D, c[1] / D, c[2] / D] : [0, 1, 0]; a.bumpT = b.bumpT = this.k + 45; this.events.push({ e: 'bump', a: a.id, b: b.id, p: r1(at), v: Math.round(hit) });
+      for (const [p, o, k] of [[a, b, 1], [b, a, -1]] as const) { const w = p.plane!; w.v = mad(w.v, n, 9 * k); w.p = mad(w.p, n, 1.5 * k); w.hp -= hit > RULES.ram ? 200 : (24 + hit * 0.34) / jetOf(p.jet).armor; if (w.hp <= 0) this.down(p, 'ram'); else { p.out = RULES.spin; this.events.push({ e: 'hit', by: 0, id: p.id, hp: Math.round(w.hp), p: r1(w.p) }); } void o; }
+      if (this.phase !== 'live') return;
+    }
   }
 
   /** who a computer pilot goes after: close ones first, spread over the enemy, and it sticks with a choice for a while */
@@ -163,6 +176,7 @@ export class Room {
     for (const q of this.players) if (ok(q)) { const crowd = this.players.filter((o) => o !== p && o.bot && o.team === p.team && o.tgt === q.id).length, d = len(sub(q.plane!.p, p.plane!.p)) + crowd * 1500 - (q === now ? 500 : 0) - (p.hurtBy === q.id && this.k * TICK - p.hurtAt < 5 ? 1200 : 0); if (d < best) { best = d; t = q; } } p.tgt = t?.id ?? 0; p.tgtT = 3 + Math.random() * 3; return t;
   }
   private fly(p: Player, inp: Input) {
+    if (p.out > 0) { p.out = Math.max(0, p.out - DT); inp = spun(inp, p.id); }
     const s = p.plane!, man = s.man; p.last = inp;
     const hit: Impact = step(s, inp, this.terrain, this.settings.weather === 'storm' ? 1 : this.settings.weather === 'overcast' ? 0.35 : 0.12);
     if (s.man && !man) for (const m of this.missiles) if (m.to === p.id && !m.lost && len(sub(m.p, s.p)) < 1300 && Math.random() < 0.6) m.lost = true; // a well-timed trick shakes a missile
@@ -253,9 +267,9 @@ export class Room {
 
   private hurt(o: Player, dmg: number, by: number, how: 'gun' | 'missile', at: V3) {
     const s = o.plane!; if (s.dead || this.phase !== 'live' || o.safe > 0) return; dmg /= jetOf(o.jet).armor; const real = Math.min(dmg, s.hp); s.hp -= dmg; o.hurtBy = by; o.hurtAt = this.k * TICK; const a = this.get(by); if (a && a !== o) { a.dmg += Math.round(real); o.harm.set(by, (o.harm.get(by) ?? 0) + real); }
-    this.events.push({ e: 'hit', by, id: o.id, hp: Math.max(0, Math.round(s.hp)), p: r1(at) }); if (s.hp <= 0) this.down(o, how);
+    this.events.push({ e: 'hit', by, id: o.id, hp: Math.max(0, Math.round(s.hp)), p: r1(at) }); if (s.hp <= 0) this.down(o, how); else if (how === 'missile' && s.hp < 45) o.out = Math.max(o.out, 1.5); // a missile that does not kill still knocks the jet out of control
   }
-  private down(o: Player, how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone') {
+  private down(o: Player, how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone' | 'ram') {
     const s = o.plane!; if (s.dead) return; s.dead = true; s.hp = 0; o.respawn = this.teams ? RULES.teamRespawn : RULES.respawn; o.d++; o.lock = o.rl = o.salvo = 0;
     const by = o.hurtBy && this.k * TICK - o.hurtAt < 12 ? o.hurtBy : 0, a = this.get(by); if (a && a !== o) { a.k++; if (this.teams) { this.scores[a.team - 1]++; for (const [id, d] of o.harm) if (id !== by && d >= 25) { const h = this.get(id); if (h) h.as++; } } }
     this.events.push({ e: 'down', id: o.id, by: a && a !== o ? by : 0, how, p: r1(s.p) }); this.dirty = true;
@@ -267,7 +281,7 @@ export class Room {
       t: 's', k: this.k, l: Math.max(0, Math.round(this.left * 10) / 10),
       p: this.players.filter((p) => p.plane).map((p) => {
         const th = (this.players.some((q) => q !== p && q.lockTo === p.id && q.lock > 0.05) ? 1 : 0) | (this.players.some((q) => q !== p && q.lockTo === p.id && q.lock >= 1) ? 2 : 0) | (this.missiles.some((m) => m.to === p.id && !m.lost) ? 4 : 0);
-        return [p.id, p.ack, p.ammo, p.mis, p.flares, p.lockTo, Math.round(p.lock * 100) / 100, th, Math.max(0, Math.round(p.respawn * 10) / 10), Math.round(p.oob * 10) / 10, Math.round(p.misT * 100) / 100, Math.round(p.flrT * 100) / 100, p.rl > 0 ? Math.max(0.01, Math.round((1 - p.rl / p.rlMax) * 100) / 100) : 0, ...packPlane(p.plane!)];
+        return [p.id, p.ack, p.ammo, p.mis, p.flares, p.lockTo, Math.round(p.lock * 100) / 100, th, Math.max(0, Math.round(p.respawn * 10) / 10), Math.round(p.oob * 10) / 10, Math.round(p.misT * 100) / 100, Math.round(p.flrT * 100) / 100, p.rl > 0 ? Math.max(0.01, Math.round((1 - p.rl / p.rlMax) * 100) / 100) : 0, Math.round(p.out * 100) / 100, ...packPlane(p.plane!)];
       }),
       m: this.missiles.map((m) => [m.id, m.by, m.lost ? 0 : m.to, ...r1(m.p), ...r1(m.v)]), f: this.flares.map((f) => [f.id, ...r1(f.p), f.by]),
     };

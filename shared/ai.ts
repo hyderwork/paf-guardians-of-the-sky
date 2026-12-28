@@ -33,6 +33,7 @@ export class Bot {
       if (this.mode === 'break') { const r = norm(sub(rel, mul(dir, dot(rel, dir)))); want = norm(add(mul(dir, 0.25), add(r, [0, 0.12 * this.side, 0]))); f |= F.AB; thr = 1; }
       else if (this.mode === 'extend') { want = norm([dir[0], 0.05, dir[2]]); f |= F.AB; thr = 1; }
       else { if (R > 1400 || V < 190) { f |= F.AB; thr = 1; } else if (V > 270) thr = 0.6; if (V > 300 && R < 700) f |= F.BRAKE; }
+      { const cl = -dot(rel, rv) / (R || 1); if (cl > 40 && R / cl < 1.1) { const o = sub(rel, mul(dir, dot(rel, dir))), n = len(o); want = norm(add(mul(dir, 0.6), n > 1 ? mul(o, -1 / n) : [0, 1, 0])); } } // about to collide: pull away
       const nose = unrot(me.q, norm(lead)), off = Math.atan2(Math.hypot(nose[0], nose[1]), -nose[2]);
       if (R < L.range && off < 0.02 + 9 / R + L.aim) f |= F.FIRE;
       if (lock >= 1 && this.misT <= 0 && Math.random() < L.mis * dt * 4) { f |= F.MISSILE; this.misT = 7; }

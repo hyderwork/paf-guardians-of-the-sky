@@ -1,7 +1,7 @@
 import { MapId, isMap } from './maps.js';
 import { JETS } from './jets.js';
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 export const TICK = 1 / 30;
 
@@ -42,8 +42,8 @@ export interface PlayerInfo { id: number; name: string; ready: boolean; host: bo
 export type Phase = 'lobby' | 'count' | 'live' | 'end';
 export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number; scores: [number, number] /* team 1, team 2 */ }
 
-/** plane slot in a snapshot: [playerId, ackSeq, ammo, missiles, flares, lockTarget, lock 0..1, threat bits, respawn s, oob s, next missile 0..1, next flare 0..1, full reload 0..1 (0 = not reloading), ...packPlane] */
-export const HEAD = 13;
+/** plane slot in a snapshot: [playerId, ackSeq, ammo, missiles, flares, lockTarget, lock 0..1, threat bits, respawn s, oob s, next missile 0..1, next flare 0..1, full reload 0..1 (0 = not reloading), seconds without control, ...packPlane] */
+export const HEAD = 14;
 export interface Snap {
   t: 's'; k: number /* tick */; l: number /* seconds left */; p: number[][];
   m: number[][]; // missiles: id, owner, target, x y z, vx vy vz
@@ -56,7 +56,8 @@ export type GameEvent =
   | { e: 'boom'; m: number; p: number[]; hit: number }
   | { e: 'flare'; id: number }
   | { e: 'decoy'; id: number; by: number }
-  | { e: 'down'; id: number; by: number; how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone'; p: number[] }
+  | { e: 'down'; id: number; by: number; how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone' | 'ram'; p: number[] }
+  | { e: 'bump'; a: number; b: number; p: number[]; v: number }
   | { e: 'spawn'; id: number }
   | { e: 'touch'; id: number; vs: number }
   | { e: 'phase'; phase: Phase; win?: number }
