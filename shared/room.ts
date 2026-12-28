@@ -8,7 +8,7 @@ import { JETS, jetOf } from './jets.js';
 
 /** seconds a full reload keeps the missiles offline */
 export const reloadTime = (mis: number, flares: number, jet = 0) => { const J = jetOf(jet); return (2 + 1.25 * Math.min(4, J.missiles - mis) + (flares < J.flares ? 1 : 0)) * J.reload; };
-export const RULES = { ammo: 200, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 3 };
+export const RULES = { ammo: 200, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 3, teamRespawn: 7 };
 /** Ejection velocity of flare pair n (0..2) in the aircraft frame. The browser uses the same numbers to show its own flares at once. */
 export const flareKick = (n: number, side: number): V3 => [side * [30, 40, 27][n], [-20, 1, 19][n], -28];
 export function flareStep(f: { p: V3; v: V3; t: number }, dt: number) { const v = len(f.v); f.v = mad(mul(f.v, Math.max(0, 1 - (0.08 + v * 0.0009) * dt)), [0, -9.81, 0], dt); f.p = mad(f.p, f.v, dt); }
@@ -256,7 +256,7 @@ export class Room {
     this.events.push({ e: 'hit', by, id: o.id, hp: Math.max(0, Math.round(s.hp)), p: r1(at) }); if (s.hp <= 0) this.down(o, how);
   }
   private down(o: Player, how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone') {
-    const s = o.plane!; if (s.dead) return; s.dead = true; s.hp = 0; o.respawn = RULES.respawn; o.d++; o.lock = o.rl = o.salvo = 0;
+    const s = o.plane!; if (s.dead) return; s.dead = true; s.hp = 0; o.respawn = this.teams ? RULES.teamRespawn : RULES.respawn; o.d++; o.lock = o.rl = o.salvo = 0;
     const by = o.hurtBy && this.k * TICK - o.hurtAt < 12 ? o.hurtBy : 0, a = this.get(by); if (a && a !== o) { a.k++; if (this.teams) { this.scores[a.team - 1]++; for (const [id, d] of o.harm) if (id !== by && d >= 25) { const h = this.get(id); if (h) h.as++; } } }
     this.events.push({ e: 'down', id: o.id, by: a && a !== o ? by : 0, how, p: r1(s.p) }); this.dirty = true;
     if (this.teams ? Math.max(...this.scores) >= this.settings.score : a && this.settings.mode !== 'free' && a.k >= this.settings.score) this.finish();

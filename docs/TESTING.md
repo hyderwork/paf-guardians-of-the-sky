@@ -1,4 +1,4 @@
-# Testing report, version 0.3.2 (28 December 2026)
+# Testing report, version 0.3.3 (28 December 2026)
 
 ## Passed
 
@@ -10,6 +10,8 @@
 | Team room over both kinds of connection: three friends join, change sides, the owner mixes and starts, a fourth friend joins the running match in place of a computer pilot, one closes the tab and is replaced | Four separate headless Chrome processes on one machine |
 | Team voice: everybody hears everybody in the room, only the own side in the air, and nothing is sent to the enemy | Same setup, artificial microphone tone |
 | 4 v 4 in a direct room at 15 updates a second: other jets move smoothly (median speed error 2%), no console errors | Two browsers and six computer pilots |
+| Spectator view in a team battle: starts after the crash, follows a living team mate, tap changes the pilot, moves on when that pilot is lost, new jet after 7 s of match time | Headless Chrome, emulated phone |
+| Long screens keep their dark background when scrolled (settings, help, controls, credits, solo) | Same setup |
 | Console-style buttons: stick, gun, reload, missile states, menus, pause and lobby on phone, portrait and desktop sizes. Loading screen on slow and failed downloads | Screenshots and touch events in headless Chrome |
 | Voice chat over both kinds of room, one against one: turn on, hear each other, mute, microphone off, leave, join again | Two headless Chrome processes on one machine with an artificial microphone tone; sound level measured on the receiving side |
 | Radio lines are understandable, alone and over a full afterburner take-off | Speech recogniser (Whisper base.en) on the clips and on the game's recorded output |

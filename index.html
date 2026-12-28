@@ -17,8 +17,9 @@
 <canvas id="gl"></canvas><canvas id="hud"></canvas>
 <div id="touch" hidden></div>
 <div id="ui"></div>
-<div id="boot"><div class="bg"></div><div class="cap"></div><div class="bt"><small>UNOFFICIAL FICTIONAL FLIGHT GAME</small><h1>GUARDIANS<br>OF THE SKY</h1></div><p class="tip"></p><div class="bar"><i></i></div><div class="bl"><p id="bootmsg">Loading</p><span class="pct">0%</span></div></div>
-<script>(function(){var m=['valley','coast','glacier','desert'],k=m[Math.floor(Math.random()*4)],p='valley';try{p=JSON.parse(localStorage.getItem('paf-prefs')||'{}').map||p}catch(e){}window.__first=k;var i=new Image();i.className='in';i.alt='';i.fetchPriority='high';i.src='./load/'+k+'.webp';document.querySelector('#boot .bg').append(i);if(m.indexOf(p)>=0){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='';l.href='./terrain/'+p+'.bin.gz';document.head.append(l)}})()</script>
+<div id="boot" class="main"><div class="bg"><div class="poster"><div class="far"><img src="./load/poster.webp" alt="" fetchpriority="high"><i class="fire"></i><i class="fl"></i><i class="sunl"></i></div><img class="hero" src="./load/hero.webp" alt="" fetchpriority="high"><div class="wisps"><i></i><i></i><i></i><i></i></div></div></div><div class="cap"></div>
+<div class="bt"><h1><span>GUARDIANS</span> <span>OF THE SKY</span></h1><small>UNOFFICIAL FICTIONAL FLIGHT GAME</small></div><p class="tip"></p><div class="bar"><i></i></div><div class="bl"><p id="bootmsg">Loading</p><span class="pct">0%</span></div><button class="press" hidden></button></div>
+<script>(function(){var p='valley';try{p=JSON.parse(localStorage.getItem('paf-prefs')||'{}').map||p}catch(e){}if(['valley','coast','glacier','desert'].indexOf(p)>=0){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='';l.href='./terrain/'+p+'.bin.gz';document.head.append(l)}})()</script>
 <div id="rot"><div><svg viewBox="0 0 48 48" width="56"><rect x="16" y="6" width="16" height="30" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 30a18 18 0 0 0 14 13m-4 1 4-1-1-4" fill="none" stroke="currentColor" stroke-width="2"/></svg><p>Turn your phone sideways to fly</p></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

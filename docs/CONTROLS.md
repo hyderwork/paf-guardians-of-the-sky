@@ -73,3 +73,4 @@ Mute the other pilot in the room or in the pause menu.
 ## Team battle
 
 Blue marks are your team, red ones the enemy. Point the nose at another enemy to change the target. Hold SCORE (phone) or ` (keyboard) for the table.
+After a loss you watch your team mates for a few seconds. Tap, click or press Space to change the pilot, then you get a new jet.
