@@ -1,5 +1,12 @@
 [
   {
+    "v": "0.7.4",
+    "items": [
+      "If your graphics setting is too heavy, the game says so and fixes it with one tap",
+      "The picture no longer gets heavier by itself while you sit in the menu"
+    ]
+  },
+  {
     "v": "0.7.3",
     "items": [
       "Faster on small laptops and phones: the water no longer slows the whole picture",
