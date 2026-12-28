@@ -26,6 +26,12 @@ const P: Record<string, string> = {
   help: '<circle cx="12" cy="12" r="8.8"/><path d="M9.5 9.6a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/>',
   set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
   get: '<path d="M12 3.5v11M7.4 10.2 12 14.8l4.6-4.6M4.5 19.8h15"/>',
+  up: '<path d="M6 13.5l6-6 6 6M6 19l6-6 6 6"/>',
+  paint: '<path d="M4 5.5h13v5H4zM17 8h3v4.5h-8.5V15"/><path d="M9.8 15h3.4v5.5H9.8z"/>',
+  vinyl: '<path d="M3 16.5c4.5-.5 6-2.500 7.500-5.500C12 8 14.500 5.500 21 5.500c-3 1.500-4 3-5 5.500-1.500 4-5 6.500-13 5.500z"/><path d="M3 20c7 1 13-.5 16.500-5.500"/>',
+  flame: '<path d="M12 3c1 3.500 5 5.500 5 10.200A5 5 0 0 1 12 18.500a5 5 0 0 1-5-5.100c0-2.300 1.200-3.600 2.200-5 .5 1.300 1 1.800 1.800 2.200C10.800 8 10.800 5.500 12 3z"/><path d="M8 21.200h8"/>',
+  shield: '<path d="M12 3l7.500 2.800v5.400c0 4.600-3 8-7.500 9.800-4.500-1.800-7.500-5.200-7.500-9.800V5.800z"/><path d="M12 7.500v8.500"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7l1.500 3.300 3.600.4-2.700 2.400.8 3.500L12 14.800l-3.200 1.800.8-3.500-2.700-2.400 3.600-.4z"/>',
   info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.5"/><circle cx="12" cy="7.7" r=".6" fill="currentColor"/>',
 };
 export const icon = (n: string, z = 24) => `<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] ?? ''}</svg>`;

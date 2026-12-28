@@ -1,7 +1,7 @@
 import { MapId, isMap } from './maps.js';
 import { JETS } from './jets.js';
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 export const TICK = 1 / 30;
 
@@ -16,9 +16,10 @@ export interface Settings {
   foe: number; // jet of the computer pilot, -1 = surprise
   size: number; // pilots on each side in a team match
   fill: boolean; // computer pilots take the empty seats of a team match
+  equal: boolean; // jets fly as they left the factory, upgrades do not count
   vc: 'team' | 'all'; // who hears you during a team match
 }
-export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false, map: 'valley', foe: -1, size: 2, fill: true, vc: 'team' };
+export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false, map: 'valley', foe: -1, size: 2, fill: true, equal: false, vc: 'team' };
 
 export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   const s = { ...base }; if (!x || typeof x !== 'object') return s;
@@ -30,7 +31,7 @@ export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   if (x.start === 'air' || x.start === 'runway') s.start = x.start;
   if (typeof x.regen === 'boolean') s.regen = x.regen;
   if (isMap(x.map)) s.map = x.map; s.foe = Math.round(num(x.foe, -1, JETS.length - 1, s.foe));
-  s.size = Math.round(num(x.size, 2, 4, s.size)); if (typeof x.fill === 'boolean') s.fill = x.fill; if (x.vc === 'team' || x.vc === 'all') s.vc = x.vc; if (s.mode === 'team') s.start = 'air';
+  s.size = Math.round(num(x.size, 2, 4, s.size)); if (typeof x.fill === 'boolean') s.fill = x.fill; if (typeof x.equal === 'boolean') s.equal = x.equal; if (x.vc === 'team' || x.vc === 'all') s.vc = x.vc; if (s.mode === 'team') s.start = 'air';
   return s;
 }
 export const cleanName = (x: any): string => {

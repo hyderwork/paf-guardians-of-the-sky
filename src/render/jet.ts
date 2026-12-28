@@ -3,16 +3,12 @@ import { P3, at, box, cap, curve, cyl, loft, merge, mirrorX } from './geo';
 import { UV, flagTex, jetTextures, roundelTex, textTex } from './jet-tex';
 import { applyAtmo } from './atmo';
 import { FRAMES, Surf } from './frames';
+import { FLAMES, PAINTS, TINTS, lookOf } from '../../shared/garage';
+import { vinylTex } from './vinyl';
 
 // JF-17 Block III inspired fighter, modelled from scratch as lofted surfaces.
 // Axes: -Z nose, +Y up, +X right wing. Units are metres.
 
-export const SKINS = [
-  { name: 'Thunder Grey', a: 0x8f989e, b: 0x5f6b74, c: 0xa7afb3, serial: '25-301', accent: 0x0b4a2a },
-  { name: 'Desert Falcon', a: 0xa58d68, b: 0x6f5b40, c: 0xa9b4bb, serial: '25-114', accent: 0x0b4a2a },
-  { name: 'Night Guardian', a: 0x3c434a, b: 0x272d33, c: 0x4b545c, serial: '25-707', accent: 0x0f6b3c },
-  { name: 'Green Crescent', a: 0x8f989e, b: 0x1c4a33, c: 0xa7afb3, serial: '25-014', accent: 0x0b4a2a },
-];
 const S = Math.sin, C = Math.cos, PI = Math.PI;
 
 const ring = (w: number, t: number, b: number, n: number, z: number, seg: number, cx = 0): P3[] => {
@@ -112,22 +108,34 @@ export function buildGeo(kind = 0) {
 }
 function toIdx(g: THREE.BufferGeometry) { if (g.index) return g; const n = g.getAttribute('position').count; const c = g.clone(); c.setIndex(Array.from({ length: n }, (_, i) => i)); return c; }
 
-export function paintMaterial(skin: number, texSize: number): THREE.MeshStandardMaterial {
-  const t = jetTextures(texSize), sk = SKINS[skin];
+/** vinyls are drawn for the wing of the first jet; other wings slide them back along their own leading edge */
+const sweep = (kind: number) => { const w = FRAMES[kind].wing, o = FRAMES[0].wing, k = (q: typeof w) => (q.t[2] - q.r[2]) / (q.t[0] - q.r[0]); return new THREE.Vector2(w.r[2] - o.r[2], k(w) - k(o)); };
+/** puts a look (paint, vinyl and its colour) on a paint material */
+export function setPaint(m: THREE.MeshStandardMaterial, look: number, texSize: number, dim = 1) {
+  const u = m.userData.u, L = lookOf(look), k = PAINTS[L.paint]; for (const c of ['a', 'b', 'c'] as const) u['c' + c.toUpperCase()].value.set(k[c]).multiplyScalar(dim); u.uPat.value = k.pat; m.metalness = k.m; m.roughness = k.r; m.envMapIntensity = 1 + k.m * 1.1;
+  u.cV.value.set(TINTS[L.tint][1]).multiplyScalar(dim); u.uVin.value = L.vinyl ? dim : 0; u.tVin.value = vinylTex(L.vinyl, texSize); const w = m.userData.wing as THREE.Vector2; if (L.vinyl === 5 || L.vinyl === 6) u.uWing.value.set(w.x + w.y * 1.65, 0); /* round things stay round */ else u.uWing.value.copy(w);
+}
+export function paintMaterial(skin: number, texSize: number, kind = 0): THREE.MeshStandardMaterial {
+  const t = jetTextures(texSize);
   const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughnessMap: t.rough, roughness: 0.74, metalness: 0.18, normalScale: new THREE.Vector2(0.7, 0.7) });
-  const u = { cA: { value: new THREE.Color(sk.a) }, cB: { value: new THREE.Color(sk.b) }, cC: { value: new THREE.Color(sk.c) }, uDmg: { value: 0 } }; m.userData.u = u;
+  const u = { cA: { value: new THREE.Color() }, cB: { value: new THREE.Color() }, cC: { value: new THREE.Color() }, cV: { value: new THREE.Color() }, uPat: { value: 0 }, uVin: { value: 0 }, tVin: { value: null as THREE.Texture | null }, uDmg: { value: 0 }, uWing: { value: new THREE.Vector2() } }; m.userData.u = u; m.userData.wing = sweep(kind); setPaint(m, skin, texSize);
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec3 vObjN; attribute float occ; varying float vOcc; uniform vec3 uPiv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vObjN = normal; vOcc = occ;').replace('uniform vec3 uPiv;', '');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec3 vObjN; attribute float occ; attribute vec3 off; varying float vOcc; uniform vec3 uPiv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position + off; vObjN = normal; vOcc = occ;').replace('uniform vec3 uPiv;', '');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vObj; varying vec3 vObjN; varying float vOcc; uniform vec3 cA, cB, cC; uniform float uDmg;
+      varying vec3 vObj; varying vec3 vObjN; varying float vOcc; uniform vec3 cA, cB, cC, cV; uniform float uDmg, uPat, uVin; uniform vec2 uWing; uniform sampler2D tVin;
       float h3(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float n3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <map_fragment>', `
       { float cz=(vObj.z+3.98)/1.6; if(vObj.y>.2 && vObj.z<-2.75 && cz*cz<1. && abs(vObj.x)<.415*sqrt(1.-cz*cz)) discard; } // cockpit opening
-      vec3 op = vec3(vObj.x*1.0+3.7, vObj.y*.6, vObj.z*.52);
-      float cm = smoothstep(.47,.53, n3(op*.72+3.1)*.72 + n3(op*1.9)*.28);
-      vec3 paint = mix(cA, cB, cm); paint = mix(paint, cC, smoothstep(-.15,-.55, vObjN.y + n3(op*1.3)*.25-.12));
+      vec3 op = vec3(vObj.x*1.0+3.7, vObj.y*.6, vObj.z*.52); float cm, under = vObjN.y + n3(op*1.3)*.25-.12;
+      if(uPat<.5) cm = smoothstep(.47,.53, n3(op*.72+3.1)*.72 + n3(op*1.9)*.28);
+      else if(uPat<1.5){ vec3 q = floor(vObj*vec3(5.5,5.5,5.5))/5.5; q = vec3(q.x+3.7, q.y*.7, q.z*.55); float d = n3(q*.95+3.1)*.62 + n3(q*2.3+7.)*.38; cm = d>.54 ? 1. : d>.45 ? .45 : 0.; under = vObjN.y + .13; }
+      else if(uPat<2.5){ vec2 q = vec2(vObj.z*.42+vObj.y*.3, abs(vObj.x)*.62+vObj.y*.5+3.); vec2 a = abs(fract(vec2(q.x+q.y*.55, q.x*.7-q.y))-.5), b = abs(fract(vec2(q.x*.63+q.y*1.1, q.y*.8-q.x*.4)+.31)-.5); float d = min(a.x+b.y*.6, a.y+b.x*.7), e = fwidth(d)+.002; cm = smoothstep(.3-e,.3+e,d); under = vObjN.y + .13; }
+      else if(uPat<3.5){ cm = 0.; under = vObjN.y + .13; }
+      else { cm = smoothstep(-5.2,4.8, vObj.z + (n3(op*1.1)-.5)*1.6); under = 1.; }
+      vec3 paint = mix(cA, cB, cm); paint = mix(paint, cC, smoothstep(-.15,-.55, under));
+      if(uVin>0.){ float ax = abs(vObj.x), tp = smoothstep(.62,.74, abs(vObjN.y)), z2 = vObj.z - smoothstep(.55,.8,ax)*(uWing.x + max(0.,ax-.7)*uWing.y); vec3 v = mix(texture2D(tVin, vec2((vObj.z+7.6)/15.2, 1.-(3.8-vObj.y)/11.4)).rgb, texture2D(tVin, vec2((z2+7.6)/15.2, .5-ax/11.4)).rgb, tp); paint = mix(paint, cV, v.r); paint *= 1.-v.g*.96; paint = mix(paint, vec3(.86)*uVin, v.b); }
       vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb = paint * tx.rgb * (0.93+.14*n3(vObj*vec3(3.,3.,1.2)));
       diffuseColor.rgb *= 1. - .35 * vOcc * vOcc; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.74,.7,.66), .55 * smoothstep(.35,.75, n3(vec3(vObj.x*5.,vObj.y*5.,vObj.z*.7))*.65+n3(vObj*9.)*.35));
       float soot = uDmg * smoothstep(.45,.8, n3(vObj*1.7+9.)*.7+n3(vObj*6.)*.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02), soot*.92);`)
@@ -135,7 +143,7 @@ export function paintMaterial(skin: number, texSize: number): THREE.MeshStandard
       .replace('#include <aomap_fragment>', '{ float ao = 1. - vOcc; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directSpecular *= mix(.4, 1., ao); }');
     applyAtmo(sh);
   };
-  m.customProgramCacheKey = () => 'paint4';
+  m.customProgramCacheKey = () => 'paint5';
   return m;
 }
 
@@ -165,12 +173,12 @@ export const EYE = new THREE.Vector3(0, 0.83, -4.02);
 export const canopyBow = (kind = 0) => geo(kind).frameB;
 export function buildJet(skin: number, texSize = 2048, kind = 0): JetParts {
   const FR = FRAMES[kind], WING = FR.wing, STAB = FR.tail, FIN = FR.fin, G = geo(kind), root = new THREE.Group(), ext = new THREE.Group(); root.add(ext);
-  const mat = paintMaterial(skin, texSize), black = std({ color: 0x08090a, roughness: 0.95 }), metal = std({ color: 0x4a4643, roughness: 0.42, metalness: 0.92 }), steel = std({ color: 0xb8bcc0, roughness: 0.3, metalness: 0.85 }), white = std({ color: 0xc8cbcb, roughness: 0.55 }), tyre = std({ color: 0x141516, roughness: 0.92 });
+  const mat = paintMaterial(skin, texSize, kind), black = std({ color: 0x08090a, roughness: 0.95 }), metal = std({ color: 0x4a4643, roughness: 0.42, metalness: 0.92 }), steel = std({ color: 0xb8bcc0, roughness: 0.3, metalness: 0.85 }), white = std({ color: 0xc8cbcb, roughness: 0.55 }), tyre = std({ color: 0x141516, roughness: 0.92 });
   const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Object3D = ext) => { const k = new THREE.Mesh(g, m); k.castShadow = k.receiveShadow = true; p.add(k); return k; };
   mesh(G.body, mat); mesh(G.dark, black);
   // moving surfaces hinge about their own axes
   const hinged = (g: THREE.BufferGeometry, a: P3, b: P3, m: THREE.Material = mat) => {
-    const grp = new THREE.Group(), o = new THREE.Vector3(...a), ax = new THREE.Vector3(...b).sub(o).normalize(), geo = g.clone().translate(-o.x, -o.y, -o.z), k = mesh(geo, m, grp), src = (g.userData.src ?? g) as THREE.BufferGeometry; (src.userData.late ??= []).push((a: THREE.BufferAttribute) => { geo.setAttribute('occ', a); }); grp.position.copy(o); ext.add(grp); k.userData = {};
+    const grp = new THREE.Group(), o = new THREE.Vector3(...a), ax = new THREE.Vector3(...b).sub(o).normalize(), geo = g.clone().translate(-o.x, -o.y, -o.z).setAttribute('off', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).map((_, i) => o.getComponent(i % 3)), 3)), k = mesh(geo, m, grp), src = (g.userData.src ?? g) as THREE.BufferGeometry; (src.userData.late ??= []).push((a: THREE.BufferAttribute) => { geo.setAttribute('occ', a); }); grp.position.copy(o); ext.add(grp); k.userData = {};
     if (m === mat) k.onBeforeRender = () => {}; return { set: (r: number) => grp.quaternion.setFromAxisAngle(ax, r), grp };
   };
   const mirr = (g: THREE.BufferGeometry) => { const m = mirrorX(toIdx(g)); m.userData = { src: g }; return m; };
@@ -190,15 +198,17 @@ export function buildJet(skin: number, texSize = 2048, kind = 0): JetParts {
   // probe, antennas, sensor ball
   mesh(merge([at(cyl(0.005, 0.014, 0.5, 8), 0, -0.147, -7.54, PI / 2), at(box(0.01, 0.2, 0.22), 0, 1.02, -1.6, -0.35), at(box(0.01, 0.16, 0.2), 0, -0.86, -2.0, 0.35)]), black);
   // stores
-  if (FR.tanks.length) { const T0 = () => loft([[-2.6, 0.01], [-2.3, 0.15], [-1.7, 0.27], [-0.8, 0.32], [0.9, 0.32], [1.9, 0.24], [2.5, 0.1], [2.62, 0.02]].map(([z, r]) => ring(r, r, -r, 2, z, 24)), { uv: () => UV.flat }), k = FR.tanks.length > 1 ? 0.82 : 1; mesh(merge(FR.tanks.flatMap(([x, y, z]) => [at(T0().scale(k, k, k), x, y, z), at(box(0.9 * k, 0.012, 0.4), x, y, z + 2.2 * k)])), std({ color: SKINS[skin].c, roughness: 0.6, metalness: 0.2 })); }
+  const tankM = std({ color: 0xffffff, roughness: 0.6, metalness: 0.2 });
+  if (FR.tanks.length) { const T0 = () => loft([[-2.6, 0.01], [-2.3, 0.15], [-1.7, 0.27], [-0.8, 0.32], [0.9, 0.32], [1.9, 0.24], [2.5, 0.1], [2.62, 0.02]].map(([z, r]) => ring(r, r, -r, 2, z, 24)), { uv: () => UV.flat }), k = FR.tanks.length > 1 ? 0.82 : 1; mesh(merge(FR.tanks.flatMap(([x, y, z]) => [at(T0().scale(k, k, k), x, y, z), at(box(0.9 * k, 0.012, 0.4), x, y, z + 2.2 * k)])), tankM); }
   const missiles: THREE.Object3D[] = []; for (const [x, y, z] of FR.rails) { const m = missileMesh(); m.castShadow = true; m.position.set(x, y, z); ext.add(m); missiles.push(m); }
   // decals
   const dm = (t: THREE.Texture, o = 0.82) => { const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: o, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }); m.onBeforeCompile = applyAtmo; return m; };
-  const quad = (t: THREE.Texture, w: number, h: number, p: P3, r: P3, o?: number) => { const k = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dm(t, o)); k.position.set(...p); k.rotation.set(...r, 'YXZ'); k.receiveShadow = true; k.renderOrder = 1; ext.add(k); };
-  const fl = flagTex(), rn = roundelTex(), ser = textTex(SKINS[skin].serial), nm = textTex('GUARDIANS', 'rgba(35,40,46,.7)', '700 74px "Arial Narrow",Arial,sans-serif');
+  const quad = (t: THREE.Texture, w: number, h: number, p: P3, r: P3, o?: number) => { const k = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dm(t, o)); k.position.set(...p); k.rotation.set(...r, 'YXZ'); k.receiveShadow = true; k.renderOrder = 1; ext.add(k); return k; };
+  let serial: THREE.Texture | null = null; const serials: THREE.Mesh[] = [], marks: THREE.Object3D[] = [], wear = (look: number) => { const L = lookOf(look), k = PAINTS[L.paint]; tankM.color.set(k.c); tankM.metalness = k.m; tankM.roughness = Math.max(0.25, k.r); serial?.dispose(); serial = textTex(k.serial); for (const q of serials) (q.material as THREE.MeshStandardMaterial).map = serial; for (const q of marks) q.visible = !L.vinyl; const f = FLAMES[L.flame].c[2]; heat.fromArray(f).multiplyScalar(0.53); if (L.flame) hot.emissive.setRGB(f[0] / 34, f[1] / 34, f[2] / 34); else hot.emissive.set(0xff5a1c); }, heat = new THREE.Vector3();
+  const fl = flagTex(), rn = roundelTex(), nm = textTex('GUARDIANS', 'rgba(35,40,46,.7)', '700 74px "Arial Narrow",Arial,sans-serif');
   const fx = (y: number, z: number) => { const e = (y - FIN.r[1]) / (FIN.t[1] - FIN.r[1]), a = FIN.r[2] + (FIN.t[2] - FIN.r[2]) * e, b = FIN.r[3] + (FIN.t[3] - FIN.r[3]) * e, c = (z - a) / (b - a); return (FIN.th * (b - a) * Math.pow(Math.max(0, 1 - (2 * c - 1) ** 2), 0.72)) / 2 + 0.012; };
   const finZ = (y: number) => { const e = (y - FIN.r[1]) / (FIN.t[1] - FIN.r[1]); return (FIN.r[2] + (FIN.t[2] - FIN.r[2]) * e) * 0.52 + (FIN.r[3] + (FIN.t[3] - FIN.r[3]) * e) * 0.48; }, y1 = FIN.t[1] - 0.87, y2 = FIN.t[1] - 1.5, side = curve(FR.fus)(FR.roundelZ)[1] + 0.012, wingAt = (x: number, c: number, top: number): P3 => { const e = (x - WING.r[0]) / (WING.t[0] - WING.r[0]), L = (k: number) => WING.r[k] + (WING.t[k] - WING.r[k]) * e, ch = L(3) - L(2); return [x, L(1) + top * ((WING.th * ch * Math.pow(1 - (2 * c - 1) ** 2, 0.72)) / 2 + 0.014), L(2) + ch * c]; };
-  for (const s of [-1, 1]) { const z1 = finZ(y1), z2 = finZ(y2); quad(fl, 0.72, 0.48, [s * fx(y1, z1), y1, z1], [0, (s * PI) / 2, 0]); quad(ser, 0.95, 0.24, [s * fx(y2, z2), y2, z2], [0, (s * PI) / 2, 0]); quad(rn, 0.62, 0.62, [s * (FR.intake === 'side' ? 1.306 : side), -0.12, FR.roundelZ], [0, (s * PI) / 2, 0]); quad(nm, 0.9, 0.22, [s * (curve(FR.fus)(-4)[1] + 0.012), 0.0, -4.0], [0, (s * PI) / 2, 0], 0.75); const a = wingAt(3.15, 0.45, 1), b = wingAt(3.6, 0.45, -1), q = FR.wing.t[3] - FR.wing.t[2] > 1 ? 0.95 : 0.8; quad(rn, q, q, [s * a[0], a[1], a[2]], [-PI / 2, 0, 0]); quad(rn, q, q, [s * b[0], b[1], b[2]], [PI / 2, 0, 0]); }
+  for (const s of [-1, 1]) { const z1 = finZ(y1), z2 = finZ(y2); quad(fl, 0.72, 0.48, [s * fx(y1, z1), y1, z1], [0, (s * PI) / 2, 0]); serials.push(quad(fl, 0.95, 0.24, [s * fx(y2, z2), y2, z2], [0, (s * PI) / 2, 0])); quad(rn, 0.62, 0.62, [s * (FR.intake === 'side' ? 1.306 : side), -0.12, FR.roundelZ], [0, (s * PI) / 2, 0]); quad(nm, 0.9, 0.22, [s * (curve(FR.fus)(-4)[1] + 0.012), 0.0, -4.0], [0, (s * PI) / 2, 0], 0.75); const a = wingAt(3.15, 0.45, 1), b = wingAt(3.6, 0.45, -1), q = FR.wing.t[3] - FR.wing.t[2] > 1 ? 0.95 : 0.8; marks.push(quad(rn, q, q, [s * a[0], a[1], a[2]], [-PI / 2, 0, 0]), quad(rn, q, q, [s * b[0], b[1], b[2]], [PI / 2, 0, 0])); } wear(skin);
   // landing gear
   const wheel = (r: number, w: number) => { const g = new THREE.Group(); const t = new THREE.TorusGeometry(r - w * 0.42, w * 0.45, 12, 28); t.scale(1, 1, 1.15); mesh(at(t, 0, 0, 0, 0, PI / 2), tyre, g); mesh(at(cyl(r * 0.6, r * 0.6, w * 0.72, 20), 0, 0, 0, 0, 0, PI / 2), steel, g); for (let i = 0; i < 6; i++) mesh(at(cyl(r * 0.09, r * 0.09, w * 0.76, 8), 0, S((i * PI) / 3) * r * 0.36, C((i * PI) / 3) * r * 0.36, 0, 0, PI / 2), black, g); return g; };
   const nose = new THREE.Group(); nose.position.set(0, -0.62, FR.noseZ); ext.add(nose); mesh(merge([at(cyl(0.055, 0.055, 0.75), 0, -0.36, 0), at(cyl(0.035, 0.035, 0.5), 0, -0.85, 0), at(cyl(0.025, 0.025, 0.8), 0, -0.4, 0.28, 0.65)]), white, nose); const nw = wheel(0.25, 0.16); nw.position.set(0.0, -1.05, 0.02); mesh(merge([at(box(0.03, 0.36, 0.05), 0.12, -0.92, 0.01), at(box(0.03, 0.36, 0.05), -0.12, -0.92, 0.01), at(box(0.27, 0.05, 0.06), 0, -0.75, 0.01)]), white, nose); nose.add(nw);
@@ -214,11 +224,11 @@ export function buildJet(skin: number, texSize = 2048, kind = 0): JetParts {
   let wr = 0; const cur = { p: 0, r: 0, y: 0 }; let tris = 0; root.traverse((o: any) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.getAttribute('position').count) / 3; });
   return {
     kind, root, ext, canopy, pilot, nozzle: new THREE.Vector3(0, -0.025, 7.05), tris, mat, missiles,
-    setSkin(i) { const u = mat.userData.u, k = SKINS[i]; u.cA.value.set(k.a); u.cB.value.set(k.b); u.cC.value.set(k.c); },
+    setSkin(i) { setPaint(mat, i, texSize); wear(i); },
     update(v, dt, t) {
       const k = 1 - Math.exp(-dt * 14); cur.p += (v.pitch - cur.p) * k; cur.r += (v.roll - cur.r) * k; cur.y += (v.yaw - cur.y) * k;
       const ev = STAB && !FR.canard ? 0 : cur.p * 0.22, cs = FR.canard ? -0.28 : 0.3, cr = FR.canard ? 0 : 0.1; sR.set(cur.p * cs + cur.r * cr + 0.02); sL.set(-(cur.p * cs - cur.r * cr + 0.02)); aiR.set(cur.r * 0.32 - v.flap * 0.12 + ev); aiL.set(-(-cur.r * 0.32 - v.flap * 0.12 + ev)); flR.set(cur.r * 0.14 - v.flap * 0.5 + ev); flL.set(-(-cur.r * 0.14 - v.flap * 0.5 + ev)); rd.set(cur.y * -0.35);
-      hot.emissiveIntensity = 0.05 * v.eng + 5 * v.ab; { const e = v.eng * v.eng * 0.16; glow.color.setRGB(e + 16 * v.ab, e * 0.25 + 6.5 * v.ab, e * 0.06 + 2.6 * v.ab); };
+      hot.emissiveIntensity = 0.05 * v.eng + 5 * v.ab; { const e = v.eng * v.eng * 0.16; glow.color.setRGB(e + heat.x * v.ab, e * 0.25 + heat.y * v.ab, e * 0.06 + heat.z * v.ab); };
       canopy.rotation.x = v.canopy * 0.75;
       const g = v.gear, up = 1 - g; nose.rotation.x = up * 1.55; nose.visible = g > 0.02; for (const m of mains) { m.g.rotation.set(up * -1.2, 0, m.s * -up * 0.6); m.g.visible = g > 0.02; }
       const dO = Math.min(1, g * 2.2); doors.forEach((d) => (d.m.rotation.z = -d.s * dO * 1.5)); brk.forEach((b) => (b.g.rotation.y = b.s * v.brake * 0.85));

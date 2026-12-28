@@ -29,3 +29,11 @@ Put HTTPS in front of it and build the page with `VITE_WS_URL=wss://your-host`. 
 `net.html` on any deployment opens a room, joins it and reports the connection routes and update rate.
 
 Accounts: Supabase, address and publishable key in `src/supabase.config.ts` (both public), tables and rules in `supabase/migrations`. The Google client secret lives only in the Supabase dashboard.
+
+## Releasing a new version
+
+1. Raise `version` in `package.json` and add what is new at the top of `news.json` (a test checks both agree).
+2. Push to `main`. Vercel builds the site, the server and the update folder `/ota/`; GitHub builds the APK.
+3. Installed apps find the version by themselves (menu card, one notice, Settings) and fetch only the files that changed.
+4. Only when something native changes (a plugin, a permission, the icon): also raise the number in `GuardiansShell/…` in `capacitor.config.json`. Older apps are then sent to the new APK.
+5. Optional: run the workflow "In-app update check". It starts an app with an old version number on an emulator and lets it update from the live server.

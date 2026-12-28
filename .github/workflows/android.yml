@@ -2,7 +2,7 @@ name: Android app
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'shared/**', 'public/**', 'android/**', 'scripts/**', 'index.html', 'package*.json', 'capacitor.config.json', '.github/workflows/android.yml']
+    paths: ['src/**', 'shared/**', 'public/**', 'android/**', 'scripts/**', 'index.html', 'package*.json', 'capacitor.config.json', 'news.json', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: android, cancel-in-progress: true }

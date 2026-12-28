@@ -5,9 +5,16 @@
   "backgroundColor": "#05080e",
   "android": {
     "allowMixedContent": false,
-    "captureInput": false
+    "captureInput": false,
+    "appendUserAgent": "GuardiansShell/2"
   },
   "server": {
     "androidScheme": "https"
+  },
+  "plugins": {
+    "LiveUpdate": {
+      "readyTimeout": 90000,
+      "autoDeleteBundles": true
+    }
   }
 }

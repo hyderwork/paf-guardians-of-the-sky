@@ -4,7 +4,7 @@ import { DT, F, Impact, Input, Plane, clonePlane, newPlane, packPlane, step } fr
 import { Q4, V3, add, clamp, cross, dot, len, mad, mul, norm, qheading, rot, sub } from './math.js';
 import { GameEvent, Phase, PlayerInfo, RoomInfo, Settings, Snap, TICK, cleanSettings } from './protocol.js';
 import { BASE, Terrain } from './terrain.js';
-import { JETS, jetOf } from './jets.js';
+import { JETS, jetOf, kindOf } from './jets.js';
 
 /** seconds a full reload keeps the missiles offline */
 export const reloadTime = (mis: number, flares: number, jet = 0) => { const J = jetOf(jet); return (2 + 1.25 * Math.min(4, J.missiles - mis) + (flares < J.flares ? 1 : 0)) * J.reload; };
@@ -33,6 +33,9 @@ export class Room {
   missiles: Missile[] = []; bullets: Bullet[] = []; flares: Flare[] = []; private nid = 1; private pid = 1; max = 2; scores: [number, number] = [0, 0];
   constructor(public code: string, public terrain: Terrain, s: Partial<Settings> = {}) { this.settings = cleanSettings(s); this.refit(); }
   get teams() { return this.settings.mode === 'team'; }
+  /** the aircraft as it counts in this match */
+  private craft(p: Player | undefined) { const j = p?.jet ?? 0; return this.settings.equal ? kindOf(j) : j; }
+  private spec(p: Player | undefined) { return jetOf(this.craft(p)); }
   /** is o somebody p may shoot at? */
   foes(p: Player, o: Player) { return o !== p && (!this.teams || o.team !== p.team); }
   humans(team = 0) { return this.players.filter((p) => !p.bot && (!team || p.team === team)); }
@@ -117,7 +120,7 @@ export class Room {
     this.board(p, at, qheading((Math.atan2(dir[0], -dir[2]) * 180) / Math.PI), 210); p.safe = 2.5;
   }
   private board(p: Player, pos: V3, q: Q4, sp: number) {
-    const J = jetOf(p.jet); p.safe = 0; p.tgt = 0; p.harm.clear(); p.plane = newPlane(pos, q, sp, sp === 0, p.jet); p.ammo = RULES.ammo; p.mis = J.missiles; p.flares = J.flares; p.misT = p.flrT = p.rl = p.salvo = p.flareCd = 0; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.out = p.bumpT = 0; p.hist = []; p.hurtBy = 0; p.queue = []; p.leftGround = false;
+    const J = this.spec(p); p.safe = 0; p.tgt = 0; p.harm.clear(); p.plane = newPlane(pos, q, sp, sp === 0, this.craft(p)); p.ammo = RULES.ammo; p.mis = J.missiles; p.flares = J.flares; p.misT = p.flrT = p.rl = p.salvo = p.flareCd = 0; p.lock = 0; p.lockTo = 0; p.respawn = 0; p.oob = 0; p.out = p.bumpT = 0; p.hist = []; p.hurtBy = 0; p.queue = []; p.leftGround = false;
     p.last = { ...idle(), t: sp === 0 ? 0 : 75, f: sp === 0 ? F.GEAR : 0, m: p.last.m }; p.prevF = p.last.f;
     this.events.push({ e: 'spawn', id: p.id });
   }
@@ -164,7 +167,7 @@ export class Room {
       const a = L[i], b = L[j], s = a.plane, q = b.plane; if (!s || !q || s.dead || q.dead || (s.ground && q.ground) || a.safe > 0 || b.safe > 0 || a.bumpT > this.k || b.bumpT > this.k || (this.teams && a.team === b.team && a.bot && b.bot)) continue;
       const rv = sub(s.v, q.v), d1 = sub(s.p, q.p); if (len(d1) > 60) continue; const d0 = mad(d1, rv, -TICK), dd = sub(d1, d0), u = clamp(-dot(d0, dd) / (dot(dd, dd) || 1), 0, 1), c = mad(d0, dd, u), D = len(c); if (D > RULES.touch) continue; // closest approach within this tick
       const hit = len(rv), at: V3 = mad(q.p, d1, 0.5), n: V3 = D > 0.5 ? [c[0] / D, c[1] / D, c[2] / D] : [0, 1, 0]; a.bumpT = b.bumpT = this.k + 45; this.events.push({ e: 'bump', a: a.id, b: b.id, p: r1(at), v: Math.round(hit) });
-      for (const [p, o, k] of [[a, b, 1], [b, a, -1]] as const) { const w = p.plane!; w.v = mad(w.v, n, 9 * k); w.p = mad(w.p, n, 1.5 * k); w.hp -= hit > RULES.ram ? 200 : (24 + hit * 0.34) / jetOf(p.jet).armor; if (w.hp <= 0) this.down(p, 'ram'); else { p.out = RULES.spin; this.events.push({ e: 'hit', by: 0, id: p.id, hp: Math.round(w.hp), p: r1(w.p) }); } void o; }
+      for (const [p, o, k] of [[a, b, 1], [b, a, -1]] as const) { const w = p.plane!; w.v = mad(w.v, n, 9 * k); w.p = mad(w.p, n, 1.5 * k); w.hp -= hit > RULES.ram ? 200 : (24 + hit * 0.34) / this.spec(p).armor; if (w.hp <= 0) this.down(p, 'ram'); else { p.out = RULES.spin; this.events.push({ e: 'hit', by: 0, id: p.id, hp: Math.round(w.hp), p: r1(w.p) }); } void o; }
       if (this.phase !== 'live') return;
     }
   }
@@ -197,7 +200,7 @@ export class Room {
   }
 
   /** swap in a full load: quicker than waiting, but no missiles until it is done */
-  private reload(p: Player) { const J = jetOf(p.jet), armed = this.settings.mode !== 'free', mis = armed ? p.mis : J.missiles; if (p.rl > 0 || (mis >= J.missiles && p.flares >= J.flares)) return; p.rlMax = p.rl = reloadTime(mis, p.flares, p.jet); p.lock = 0; }
+  private reload(p: Player) { const J = this.spec(p), armed = this.settings.mode !== 'free', mis = armed ? p.mis : J.missiles; if (p.rl > 0 || (mis >= J.missiles && p.flares >= J.flares)) return; p.rlMax = p.rl = reloadTime(mis, p.flares, this.craft(p)); p.lock = 0; }
   /** three pairs of flares fan out over a third of a second; each pair gives incoming seekers something hotter to look at */
   private dispense(p: Player) {
     const s = p.plane!; if (p.salvo <= 0 || (p.salvoT -= TICK) > 0) return; const n = 3 - p.salvo--; p.salvoT = 0.13;
@@ -208,7 +211,7 @@ export class Room {
   /** how well o sits in p's radar cone (cosine of the angle), or -1 */
   private cone(p: Player, o: Player | undefined) { const s = p.plane!; if (!o?.plane || o.plane.dead || o.plane.ground || o.safe > 0) return -1; const fw = rot(s.q, [0, 0, -1]), r = sub(o.plane.p, s.p), R = len(r), c = dot(r, fw) / (R || 1); return R < RULES.lockRange && R > 150 && c > RULES.lockCone && this.clear(s.p, o.plane.p) ? c : -1; }
   private combat(p: Player) {
-    const J = jetOf(p.jet), s = p.plane!, fw = rot(s.q, [0, 0, -1]), armed = this.settings.mode !== 'free';
+    const J = this.spec(p), s = p.plane!, fw = rot(s.q, [0, 0, -1]), armed = this.settings.mode !== 'free';
     // seeker
     const inCone = (o: Player | undefined) => this.cone(p, o); if (p.safe > 0) p.safe = p.last.f & F.FIRE ? 0 : p.safe - TICK;
     let t = this.get(p.lockTo), cc = inCone(t); if (t && cc > 0 && this.teams && Math.acos(cc) > 0.12) for (const o of this.players) if (o !== t && this.foes(p, o)) { const c = inCone(o); if (c > 0 && Math.acos(c) < Math.acos(cc) * 0.35) { cc = -1; break; } } /* pointing the nose at somebody else changes the target */
@@ -242,7 +245,7 @@ export class Room {
         const h = o.hist.length ? o.hist[Math.max(0, o.hist.length - 1 - b.lag)] : null, c = h ? h.p : o.plane.p; // rewind to what the shooter saw
         const d = sub(p1, b.p), m = sub(c, b.p), u = clamp(dot(m, d) / dot(d, d), 0, 1), q = sub(mad(b.p, d, u), c);
         const l = rot([-o.plane.q[0], -o.plane.q[1], -o.plane.q[2], o.plane.q[3]], q);
-        if ((l[0] / 8.5) ** 2 + (l[1] / 5) ** 2 + (l[2] / 10) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg * jetOf(this.get(b.by)?.jet).gun, b.by, 'gun', add(c, q)); break; }
+        if ((l[0] / 8.5) ** 2 + (l[1] / 5) ** 2 + (l[2] / 10) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg * this.spec(this.get(b.by)).gun, b.by, 'gun', add(c, q)); break; }
       }
       b.p = p1; if (p1[1] < this.terrain.height(p1[0], p1[2])) b.t = 99;
     }
@@ -266,7 +269,7 @@ export class Room {
   }
 
   private hurt(o: Player, dmg: number, by: number, how: 'gun' | 'missile', at: V3) {
-    const s = o.plane!; if (s.dead || this.phase !== 'live' || o.safe > 0) return; dmg /= jetOf(o.jet).armor; const real = Math.min(dmg, s.hp); s.hp -= dmg; o.hurtBy = by; o.hurtAt = this.k * TICK; const a = this.get(by); if (a && a !== o) { a.dmg += Math.round(real); o.harm.set(by, (o.harm.get(by) ?? 0) + real); }
+    const s = o.plane!; if (s.dead || this.phase !== 'live' || o.safe > 0) return; dmg /= this.spec(o).armor; const real = Math.min(dmg, s.hp); s.hp -= dmg; o.hurtBy = by; o.hurtAt = this.k * TICK; const a = this.get(by); if (a && a !== o) { a.dmg += Math.round(real); o.harm.set(by, (o.harm.get(by) ?? 0) + real); }
     this.events.push({ e: 'hit', by, id: o.id, hp: Math.max(0, Math.round(s.hp)), p: r1(at) }); if (s.hp <= 0) this.down(o, how); else if (how === 'missile' && s.hp < 45) o.out = Math.max(o.out, 1.5); // a missile that does not kill still knocks the jet out of control
   }
   private down(o: Player, how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone' | 'ram') {

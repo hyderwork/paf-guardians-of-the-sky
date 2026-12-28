@@ -8,3 +8,4 @@ public/terrain/
 *.log
 out/
 server/voice/names.onnx
+dist-app/

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Particles, Glows } from './fx';
 import type { Terrain } from '../../shared/terrain';
-import { paintMaterial, type JetParts } from './jet';
+import { paintMaterial, setPaint, type JetParts } from './jet';
 import { applyAtmo } from './atmo';
 
 interface Fall { id: number; own: boolean; o: THREE.Group; p: THREE.Vector3; v: THREE.Vector3; roll: number; spin: number; t: number; acc: number; k: number; straight: boolean; whole: boolean; hull: THREE.Object3D; phase: number }
@@ -28,7 +28,7 @@ export class Crashes {
   prep(j: JetParts, span: number) { cut(j.kind, this.body(j).geometry, span); }
   private body(j: JetParts) { return j.ext.children.find((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === j.mat) as THREE.Mesh; }
   private copy(j: JetParts, skin: number, span: number, whole: boolean): THREE.Object3D {
-    let m = burnt.get(skin); if (!m) { m = paintMaterial(skin, this.tex); m.userData.u.uDmg.value = 1; for (const c of ['cA', 'cB', 'cC']) m.userData.u[c].value.multiplyScalar(0.55); m.side = THREE.DoubleSide; burnt.set(skin, m); } const o = j.ext.clone(true), c = cut(j.kind, this.body(j).geometry, span), src = this.body(j), box = new THREE.Vector3();
+    const key = skin * 8 + j.kind; let m = burnt.get(key); if (!m) { m = paintMaterial(skin, this.tex, j.kind); m.userData.u.uDmg.value = 1; setPaint(m, skin, this.tex, 0.55); m.side = THREE.DoubleSide; burnt.set(key, m); } const o = j.ext.clone(true), c = cut(j.kind, this.body(j).geometry, span), src = this.body(j), box = new THREE.Vector3();
     const kill: THREE.Object3D[] = []; o.children.forEach((k, i) => { const from = j.ext.children[i]; k.position.copy(from.position); if (from === src && !whole) (k as THREE.Mesh).geometry = c.hull; if (!from.visible && !j.missiles.includes(from)) kill.push(k); const mesh = k as THREE.Mesh; if (!whole) { box.copy(k.position); if (mesh.isMesh && k !== o.children[j.ext.children.indexOf(src)] && !k.position.lengthSq()) { mesh.geometry.computeBoundingBox(); mesh.geometry.boundingBox!.getCenter(box); } if (box.x > c.x * 0.9 && box.z < 4.2) kill.push(k); } if (whole && (from === j.canopy || from === j.pilot)) kill.push(k); }); kill.forEach((k) => k.removeFromParent());
     o.traverse((k) => { const q = k as THREE.Mesh; if (!q.isMesh) return; k.layers.enable(0); q.castShadow = q.receiveShadow = false; if (q.material === j.mat) q.material = m!; }); return o;
   }
@@ -36,7 +36,7 @@ export class Crashes {
   down(id: number, own: boolean, j: JetParts, skin: number, span: number, p: THREE.Vector3, q: THREE.Quaternion, v: THREE.Vector3, how: string, k: number) {
     if (how === 'crash') { const o = new THREE.Group(); o.add(this.copy(j, skin, span, false)); o.scale.setScalar(k); this.scene.add(o); this.impact(p.clone().setY(this.T().height(p.x, p.z)), v, k, own, o); return; } const whole = how === 'eject'; while (this.falls.length > 4) this.falls.shift()!.o.removeFromParent();
     const hull = this.copy(j, skin, span, whole), o = new THREE.Group(); o.add(hull); o.position.copy(p); this.scene.add(o); const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); this.falls.push({ id, own, o, p: p.clone(), v: v.clone().clampLength(90, 330), roll: e.z, spin: whole ? 0.35 : 1.2, t: 0, acc: 0, k, straight: false, whole, hull, phase: Math.random() * 6 });
-    if (!whole) { const c = cut(j.kind, this.body(j).geometry, span), w = new THREE.Mesh(c.wing, burnt.get(skin)!); w.position.copy(p); w.quaternion.copy(q); w.scale.setScalar(k); this.scene.add(w); while (this.torn.length > 4) this.torn.shift()!.o.removeFromParent(); const r = new THREE.Vector3(1, 0.5, 0.4).applyQuaternion(q); this.torn.push({ o: w, p: p.clone(), v: v.clone().multiplyScalar(0.82).addScaledVector(r, 24), ax: new THREE.Vector3(R(), R(), 2 + R()).normalize(), t: 0, acc: 0 }); }
+    if (!whole) { const c = cut(j.kind, this.body(j).geometry, span), w = new THREE.Mesh(c.wing, burnt.get(skin * 8 + j.kind)!); w.position.copy(p); w.quaternion.copy(q); w.scale.setScalar(k); this.scene.add(w); while (this.torn.length > 4) this.torn.shift()!.o.removeFromParent(); const r = new THREE.Vector3(1, 0.5, 0.4).applyQuaternion(q); this.torn.push({ o: w, p: p.clone(), v: v.clone().multiplyScalar(0.82).addScaledVector(r, 24), ax: new THREE.Vector3(R(), R(), 2 + R()).normalize(), t: 0, acc: 0 }); }
     else { const c = this.chute(); c.o.position.copy(p); this.scene.add(c.o); this.chutes.push({ ...c, own, p: p.clone().add(new THREE.Vector3(0, 4, 0)), v: v.clone().multiplyScalar(0.75).add(new THREE.Vector3(0, 34, 0)), t: 0 }); }
   }
   private chute() {

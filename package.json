@@ -1,6 +1,6 @@
 {
   "name": "guardians-of-the-sky",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "bake": "node scripts/bake-terrain.mjs valley && node scripts/bake-terrain.mjs desert && node scripts/bake-terrain.mjs coast && node scripts/bake-terrain.mjs glacier",
     "dev": "npm run bake && concurrently -k \"tsx watch server/standalone.ts\" \"vite\"",
     "build": "npm run bake && tsc --noEmit && vite build",
+    "build:site": "npm run build && node scripts/app-assets.mjs publish",
     "server": "npm run bake && tsx server/standalone.ts",
     "test": "npm run bake && tsx --test tests/*.test.ts",
     "app": "npm run build && node scripts/app-assets.mjs && cap sync android"
@@ -19,6 +20,7 @@
     "@capacitor/app": "^9.0.3",
     "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.1",
+    "@capawesome/capacitor-live-update": "^9.1.0",
     "@supabase/supabase-js": "^2.121.0",
     "onnxruntime-node": "^1.31.1",
     "peerjs": "1.5.5",

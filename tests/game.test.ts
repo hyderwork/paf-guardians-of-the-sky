@@ -6,6 +6,8 @@ import { F, Input, clonePlane, newPlane, packPlane, step, unpackPlane } from '..
 import { add, len, qheading, rot, sub } from '../shared/math.js';
 import { RULES, Room } from '../shared/room.js';
 import { JETS, jetOf } from '../shared/jets.js';
+import { LEVELS, PARTS as UPS, jetCode, kindOf, partsOf } from '../shared/jets.js';
+import { COST, FLAMES, PAINTS, START, TINTS, VINYLS, balance, cleanGarage, cleanJet, cleanLook, fitted, lookCode, lookOf, mergeGarage, newGarage, pay, spent } from '../shared/garage.js';
 import { spoken } from '../shared/names';
 import { RoomHost } from '../shared/host.js';
 import { steer } from '../shared/steer.js';
@@ -77,3 +79,35 @@ test('two jets that fly into each other are both lost, and nobody scores', () =>
 test('a scrape costs armour and control for two seconds, a pass at 25 metres costs nothing', () => { const m = pairUp(); Object.assign(m.a.plane!, { p: [0, 3600, 60], v: [0, 0, -220], q: [0, 0, 0, 1] }); Object.assign(m.b.plane!, { p: [-22, 3600, 60], v: [18, 0, -220], q: [0, 0, 0, 1] }); while (!m.ev.some((e) => e.e === 'bump')) m.run(1); assert.ok(m.a.plane!.hp < 90 && m.a.plane!.hp > 40); assert.ok(m.a.out > 1.8); assert.ok(m.R.snapshot().p[0][13] > 1.8); m.run(75); assert.equal(m.a.plane!.dead, false); const n = pairUp(); Object.assign(n.a.plane!, { p: [0, 3600, 600], v: [0, 0, -220], q: [0, 0, 0, 1] }); Object.assign(n.b.plane!, { p: [25, 3600, -600], v: [0, 0, 220], q: [0, 1, 0, 0] }); n.run(120); assert.equal(n.ev.filter((e) => e.e === 'bump').length, 0); });
 
 test('callsigns become something a voice can say', () => { for (const [a, b] of [['Ali', 'Ali'], ['Shaheen-786', 'Shaheen seven eight six'], ['xX_Hamza_Xx', 'Hamza'], ['AliHaider', 'Ali Haider'], ['ZAIN', 'Zain'], ['Sher Dil (AI)', 'Sher Dil'], ['José', 'Jose'], ['007', 'zero zero seven'], ['😀', null], ['علی', null], ['', null], ['a1b2', 'A one B two']] as const) assert.equal(spoken(a), b, a); });
+
+test('a jet and its upgrades travel as one number', () => {
+  for (let k = 0; k < JETS.length; k++) for (const lv of [[0, 0, 0, 0, 0], [5, 5, 5, 5, 5], [1, 2, 3, 4, 5]]) { const c = jetCode(k, lv); assert.equal(kindOf(c), k); assert.deepEqual(partsOf(c), lv); assert.equal(cleanJet(c), c); }
+  assert.equal(jetOf(2), JETS[2]); const a = jetOf(jetCode(1, [5, 0, 0, 0, 0])); assert.ok(a.speed > JETS[1].speed && a.turn === JETS[1].turn && a.missiles === JETS[1].missiles); assert.ok(jetOf(jetCode(1, [0, 0, 0, 0, 5])).reload < JETS[1].reload);
+  for (const bad of [-1, 7, 1e9, NaN, 'x', null, undefined, {}, 8 * (LEVELS + 1) ** UPS.length]) assert.equal(cleanJet(bad), undefined, String(bad));
+});
+test('looks survive the trip and nonsense becomes a plain jet', () => {
+  for (let i = 0; i < PAINTS.length; i++) for (let v = 0; v < VINYLS.length; v++) { const l = { paint: i, vinyl: v, tint: (i + v) % TINTS.length, flame: v % FLAMES.length }; assert.deepEqual(lookOf(lookCode(l)), l); }
+  assert.deepEqual(lookOf(cleanLook((1 << 18) - 1)!), { paint: 0, vinyl: 0, tint: 0, flame: 0 }); for (const bad of [-5, 1 << 18, 'a', null, NaN]) assert.equal(cleanLook(bad), undefined);
+});
+test('credits: spending, earning, damaged saves and two devices', () => {
+  const g = newGarage(2); assert.equal(balance(g), START); assert.equal(g.jets[3].paint, 2); g.jets[0].lv[0] = 2; g.paints.push(10); assert.equal(balance(g), START - COST[0] - COST[1] - PAINTS[10].cost); g.earned += pay(true, 5); assert.equal(pay(true, 5), 450); assert.equal(pay(false, 1e9), 100 + 40 * 60);
+  assert.deepEqual(cleanGarage(JSON.parse(JSON.stringify(g))), { ...g, paints: [0, 1, 2, 3, 10] }); for (const bad of [null, 5, 'x', {}, { earned: 'a', paints: 7, jets: [{ paint: 14, lv: 'zz' }, null] }]) { const c = cleanGarage(bad); assert.equal(c.jets.length, JETS.length); assert.equal(c.jets[0].paint, 0); assert.equal(balance(c), START); }
+  const h = newGarage(); h.jets[0].lv = [1, 4, 0, 0, 0]; h.vinyls.push(9); h.earned = 9000; const m = mergeGarage(g, h); assert.deepEqual(m.jets[0].lv, [2, 4, 0, 0, 0]); assert.ok(m.paints.includes(10) && m.vinyls.includes(9)); assert.ok(m.earned >= spent(m)); assert.equal(m.jets[0].paint, 2);
+});
+test('upgrades count in the room, and the browser predicts the same flight', () => {
+  const f = fitted({ ...newGarage(), jets: newGarage().jets.map((j) => ({ ...j, lv: [5, 5, 5, 5, 5] })) }, 0), sent: any[] = [], h = new RoomHost('TEST22', T, { mode: 'free', start: 'air' }), s = h.join({ send: (o) => sent.push(o), close() {} }, 'Ali', undefined, f.jet, f.skin); assert.notEqual(typeof s, 'string'); h.message((s as any).conn, { t: 'start' }); h.tick();
+  const p = h.room.players[0], mine = clonePlane(p.plane!); assert.equal(p.plane!.jet, f.jet); for (let i = 0; i < 240; i++) { const q = I({ seq: i + 1, p: 60, r: 70, t: 100, f: F.AB, m: 4 }); step(mine, q, T, 0.12); h.room.input(p.id, [q], 0); if (i % 2) h.tick(); } for (let i = 0; i < 4; i++) h.tick(); assert.equal(p.ack, 240); assert.ok(len(sub(mine.p, p.plane!.p)) < 0.01); assert.equal(unpackPlane(packPlane(p.plane!)).jet, f.jet);
+  const run = (jet: number) => { const a = newPlane([0, 4000, 0], qheading(0), 210, false, jet); for (let i = 0; i < 600; i++) step(a, I({ t: 100, f: F.AB, m: 4 }), T); return len(a.v); }; assert.ok(run(f.jet) > run(0) * 1.05);
+});
+test('a fair room ignores upgrades but keeps the paint', () => {
+  const r = new Room('TEST22', T, { mode: 'duel', equal: true }), a = r.addPlayer('A')!, b = r.addPlayer('B')!; a.jet = jetCode(3, [5, 5, 5, 5, 5]); a.skin = lookCode({ paint: 14, vinyl: 9, tint: 2, flame: 1 }); r.start(); while (r.phase === 'count') r.tick(); assert.equal(a.plane!.jet, 3); assert.equal(r.info().players[0].skin, a.skin); assert.equal(cleanSettings({ equal: 'x' }).equal, false); void b;
+});
+
+test('every release says what is new, and the app sees which version is newer', () => {
+  const news = JSON.parse(readFileSync('news.json', 'utf8')), v = JSON.parse(readFileSync('package.json', 'utf8')).version; assert.equal(news[0].v, v, 'add the new version to news.json'); assert.ok(news.every((n: any) => n.items.length && n.items.every((i: string) => i.length < 90)));
+  const src = readFileSync('src/update.ts', 'utf8'), newer = new Function('a', 'b', `return (${/newer = (\(a: string.*?\n)/.exec(src)![1].replace(/: (string|boolean)/g, '').replace(/;\s*$/, '')})(a,b)`); assert.equal(newer('0.10.0', '0.9.9'), true); assert.equal(newer('0.7.0', '0.7.0'), false); assert.equal(newer('0.6.9', '0.7.0'), false); assert.equal(newer('1.0', '0.7.3'), true);
+});
+test('the updater only hands out files of an update', async () => {
+  const h = (await import('../api/file.js')).default, ask = (u: string) => { const r: any = { statusCode: 200, h: {}, setHeader(k: string, v: string) { this.h[k] = v; }, end() {} }; h({ url: u } as any, r); return [r.statusCode, r.h.location]; };
+  assert.deepEqual(ask('/api/file?b=0.7.0-ab12&href=assets/main-x_1.js'), [302, '/ota/0.7.0-ab12/assets/main-x_1.js']); for (const u of ['/api/file', '/api/file?b=../x&href=a', '/api/file?b=0.7.0-a&href=../../etc', '/api/file?b=0.7.0-a&href=//evil.com', '/api/file?b=0.7.0-a&href=https://evil.com', '/api/file?b=..&href=a']) assert.equal(ask(u)[0], 400, u);
+});

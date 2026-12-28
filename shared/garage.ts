@@ -1,0 +1,68 @@
+// Everything a pilot can change on a jet: what it costs, and how it travels between players as two small numbers.
+import { JETS, PARTS, LEVELS, jetCode, partsOf } from './jets.js';
+
+export interface Paint { name: string; a: number; b: number; c: number; /** 0 soft patches, 1 digital, 2 sharp splinters, 3 plain, 4 fades to the tail */ pat: number; /** how metallic, how rough */ m: number; r: number; serial: string; cost: number }
+export const PAINTS: Paint[] = [
+  { name: 'Thunder Grey', a: 0x8f989e, b: 0x5f6b74, c: 0xa7afb3, pat: 0, m: 0.18, r: 0.74, serial: '25-301', cost: 0 },
+  { name: 'Desert Falcon', a: 0xa58d68, b: 0x6f5b40, c: 0xa9b4bb, pat: 0, m: 0.18, r: 0.74, serial: '25-114', cost: 0 },
+  { name: 'Night Guardian', a: 0x3c434a, b: 0x272d33, c: 0x4b545c, pat: 0, m: 0.18, r: 0.74, serial: '25-707', cost: 0 },
+  { name: 'Green Crescent', a: 0x8f989e, b: 0x1c4a33, c: 0xa7afb3, pat: 0, m: 0.18, r: 0.74, serial: '25-014', cost: 0 },
+  { name: 'Arctic Ghost', a: 0xdfe6ea, b: 0x9fb0bc, c: 0xcfd8dd, pat: 2, m: 0.12, r: 0.6, serial: '25-040', cost: 250 },
+  { name: 'Red Fury', a: 0xb01218, b: 0x3a0a0c, c: 0x23262a, pat: 2, m: 0.2, r: 0.42, serial: '25-911', cost: 300 },
+  { name: 'Royal Blue', a: 0x0f3fa6, b: 0x0f3fa6, c: 0xd6dde4, pat: 3, m: 0.2, r: 0.34, serial: '25-160', cost: 300 },
+  { name: 'Digital Forest', a: 0x5d6b3f, b: 0x263420, c: 0x7f877e, pat: 1, m: 0.12, r: 0.76, serial: '25-220', cost: 350 },
+  { name: 'Digital Dune', a: 0xc7ab7a, b: 0x80603c, c: 0xb9b6aa, pat: 1, m: 0.12, r: 0.76, serial: '25-118', cost: 350 },
+  { name: 'Ocean Splinter', a: 0x4f86a8, b: 0x14344f, c: 0x9fb6c4, pat: 2, m: 0.16, r: 0.55, serial: '25-808', cost: 350 },
+  { name: 'Sunset', a: 0xffa227, b: 0xa3123a, c: 0x3a1030, pat: 4, m: 0.25, r: 0.36, serial: '25-630', cost: 500 },
+  { name: 'Stealth Black', a: 0x15171a, b: 0x0b0c0e, c: 0x1b1e22, pat: 2, m: 0.35, r: 0.36, serial: '25-000', cost: 500 },
+  { name: 'Violet Storm', a: 0x6a35d6, b: 0x140a38, c: 0x241452, pat: 4, m: 0.45, r: 0.3, serial: '25-777', cost: 700 },
+  { name: 'Emerald', a: 0x0c8a56, b: 0x04301f, c: 0x0b4a30, pat: 4, m: 0.6, r: 0.27, serial: '25-786', cost: 700 },
+  { name: 'Chrome', a: 0xe6ebef, b: 0xcfd6dc, c: 0xdfe5ea, pat: 3, m: 0.97, r: 0.13, serial: '25-100', cost: 1200 },
+  { name: 'Royal Gold', a: 0xffc247, b: 0xe39a1c, c: 0xf2ad33, pat: 3, m: 0.95, r: 0.2, serial: '25-001', cost: 2000 },
+];
+export const VINYLS: { name: string; cost: number; /** the colour it is shown in first */ tint: number }[] = [
+  { name: 'None', cost: 0, tint: 2 }, { name: 'Racing Stripes', cost: 200, tint: 2 }, { name: 'Speed Lines', cost: 200, tint: 3 }, { name: 'Chevrons', cost: 250, tint: 4 }, { name: 'Checkers', cost: 250, tint: 1 }, { name: 'Big Stars', cost: 300, tint: 4 }, { name: 'Crescent', cost: 300, tint: 6 },
+  { name: 'Tiger', cost: 400, tint: 1 }, { name: 'Lightning', cost: 400, tint: 7 }, { name: 'Shark Mouth', cost: 500, tint: 2 }, { name: 'Flames', cost: 600, tint: 3 }, { name: 'Falcon', cost: 700, tint: 2 },
+];
+/** colours for a vinyl; every one is free once you own the vinyl */
+export const TINTS: [string, number][] = [['White', 0xf2f4f5], ['Black', 0x0c0d0f], ['Red', 0xd3121d], ['Orange', 0xff6a00], ['Yellow', 0xffc914], ['Lime', 0x7ed321], ['Green', 0x04723c], ['Cyan', 0x14c6e8], ['Blue', 0x1250d8], ['Purple', 0x7a2be0], ['Pink', 0xff3d9a], ['Silver', 0xaab3ba]];
+export const FLAMES: { name: string; cost: number; /** outer, tail and core light */ c: [number[], number[], number[]] }[] = [
+  { name: 'Standard', cost: 0, c: [[11, 4, 3], [3.4, 2.3, 7], [30, 15, 6]] }, { name: 'Blue', cost: 250, c: [[1.5, 5, 14], [1, 2, 11], [8, 18, 34]] }, { name: 'Green', cost: 250, c: [[1.5, 11, 3], [0.6, 6, 4], [10, 32, 11]] },
+  { name: 'Purple', cost: 250, c: [[8, 1.8, 13], [4, 1, 11], [24, 9, 34]] }, { name: 'Red', cost: 250, c: [[14, 1.2, 0.8], [9, 0.6, 1.4], [36, 7, 4]] }, { name: 'White', cost: 400, c: [[8, 8, 9], [4, 5, 8], [30, 30, 32]] },
+];
+
+// ---- the look of a jet as one number: paint, vinyl, vinyl colour, flame
+export interface Look { paint: number; vinyl: number; tint: number; flame: number }
+export const lookCode = (l: Look) => l.paint | (l.vinyl << 6) | (l.tint << 11) | (l.flame << 15);
+const pick = (x: number, n: number) => (x < n ? x : 0);
+export const lookOf = (c: number): Look => ({ paint: pick(c & 63, PAINTS.length), vinyl: pick((c >> 6) & 31, VINYLS.length), tint: pick((c >> 11) & 15, TINTS.length), flame: pick((c >> 15) & 7, FLAMES.length) });
+/** a number from another player, made safe; undefined if it is not one */
+export const cleanLook = (x: unknown): number | undefined => { const n = Math.round(Number(x)); return x !== null && x !== undefined && n >= 0 && n < 1 << 18 ? lookCode(lookOf(n)) : undefined; };
+export const cleanJet = (x: unknown): number | undefined => { const n = Math.round(Number(x)); return x !== null && x !== undefined && n >= 0 && n < 8 * (LEVELS + 1) ** PARTS.length && (n & 7) < JETS.length ? n : undefined; };
+
+// ---- credits and what has been bought
+export const COST = [150, 300, 500, 800, 1200]; // to reach level 1..5 of a part
+export const START = 1500, PAY = { match: 100, win: 150, kill: 40 };
+export const pay = (win: boolean, kills: number) => PAY.match + (win ? PAY.win : 0) + PAY.kill * Math.max(0, Math.min(60, kills));
+export interface Fit extends Look { lv: number[] }
+/** `earned` only grows; what is left to spend follows from what is owned */
+export interface Garage { v: 1; earned: number; paints: number[]; vinyls: number[]; flames: number[]; jets: Fit[] }
+const free = (l: { cost: number }[]) => l.flatMap((x, i) => (x.cost ? [] : [i]));
+export const newGarage = (paint = 0): Garage => ({ v: 1, earned: START, paints: free(PAINTS), vinyls: free(VINYLS), flames: free(FLAMES), jets: JETS.map(() => ({ paint: pick(paint, 4), vinyl: 0, tint: 2, flame: 0, lv: PARTS.map(() => 0) })) });
+export const spent = (g: Garage) => { const sum = (own: number[], l: { cost: number }[]) => own.reduce((a, i) => a + l[i].cost, 0); return sum(g.paints, PAINTS) + sum(g.vinyls, VINYLS) + sum(g.flames, FLAMES) + g.jets.reduce((a, j) => a + j.lv.reduce((b, n) => b + COST.slice(0, n).reduce((x, y) => x + y, 0), 0), 0); };
+export const balance = (g: Garage) => Math.max(0, g.earned - spent(g));
+/** saved data can be old, half written or edited by hand: keep what makes sense */
+export function cleanGarage(x: any, paint = 0): Garage {
+  const g = newGarage(paint); if (!x || typeof x !== 'object') return g; const own = (l: any, all: { cost: number }[]) => [...new Set([...free(all), ...(Array.isArray(l) ? l.filter((i: any) => Number.isInteger(i) && i >= 0 && i < all.length) : [])])].sort((a, b) => a - b) as number[];
+  g.earned = Math.max(START, Math.min(1e7, Math.round(Number(x.earned)) || START)); g.paints = own(x.paints, PAINTS); g.vinyls = own(x.vinyls, VINYLS); g.flames = own(x.flames, FLAMES);
+  g.jets = JETS.map((_, i) => { const q = Array.isArray(x.jets) ? x.jets[i] : null, d = g.jets[i]; if (!q || typeof q !== 'object') return d; const has = (v: any, l: number[], z: number) => (l.includes(v) ? v : z); return { paint: has(q.paint, g.paints, 0), vinyl: has(q.vinyl, g.vinyls, 0), tint: Number.isInteger(q.tint) && q.tint >= 0 && q.tint < TINTS.length ? q.tint : 2, flame: has(q.flame, g.flames, 0), lv: PARTS.map((_p, k) => Math.max(0, Math.min(LEVELS, Math.round(Number(q.lv?.[k])) || 0))) }; });
+  return g;
+}
+/** the same pilot on two devices: nothing bought or earned on either one is lost. How the jets look follows `a`. */
+export function mergeGarage(a: Garage, b: Garage): Garage {
+  const u = (x: number[], y: number[]) => [...new Set([...x, ...y])].sort((p, q) => p - q), g: Garage = { v: 1, earned: Math.max(a.earned, b.earned), paints: u(a.paints, b.paints), vinyls: u(a.vinyls, b.vinyls), flames: u(a.flames, b.flames), jets: a.jets.map((j, i) => ({ ...j, lv: j.lv.map((n, k) => Math.max(n, b.jets[i].lv[k])) })) };
+  g.earned = Math.max(g.earned, spent(g)); return g;
+}
+/** what the room hears about jet `kind` of this garage */
+export const fitted = (g: Garage, kind: number) => ({ jet: jetCode(kind, g.jets[kind].lv), skin: lookCode(g.jets[kind]) });
+export { partsOf };

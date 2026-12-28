@@ -3,6 +3,7 @@ create role anon nologin; create role authenticated nologin; create schema auth;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$; grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
 insert into auth.users values ('00000000-0000-0000-0000-00000000000a', 'a@x'), ('00000000-0000-0000-0000-00000000000b', 'b@x');
 \i supabase/migrations/20261228000000_players.sql
+\i supabase/migrations/20261228120000_garage.sql
 create function public.t(label text, who text, role_ text, q text, want text) returns text language plpgsql as $$ declare got text; begin perform set_config('test.uid', who, true); execute 'set local role ' || role_; begin execute q into got; exception when others then got := 'ERR'; end; reset role; return case when coalesce(got, 'none') = want then 'ok   ' else 'FAIL ' end || label || '  ' || coalesce(got, 'none'); end $$;
 \set A '\'00000000-0000-0000-0000-00000000000a\''
 \set B '\'00000000-0000-0000-0000-00000000000b\''
@@ -19,6 +20,10 @@ select t('no impossible kills', :B, 'authenticated', $$select kills from public.
 select t('no negative losses', :B, 'authenticated', $$select kills from public.record_match(true, 1, -5)$$, 'ERR');
 select t('no long names', :B, 'authenticated', $$select name from public.save_pilot(repeat('x', 40), 0, 0)$$, 'ERR');
 select t('first match without a profile', :B, 'authenticated', $$select matches from public.record_match(false, 0, 3)$$, '1');
+select t('pilot saves the hangar', :A, 'authenticated', $$select garage->>'earned' || ' ' || name || ' ' || kills from public.save_garage('{"v":1,"earned":1900}')$$, '1900 Ali 6');
+select t('a hangar has to be an object', :A, 'authenticated', $$select name from public.save_garage('[1,2]')$$, 'ERR');
+select t('no huge hangar', :A, 'authenticated', $$select name from public.save_garage(jsonb_build_object('x', repeat('y', 5000)))$$, 'ERR');
+select t('guests cannot save a hangar', '', 'anon', $$select name from public.save_garage('{}')$$, 'ERR');
 select t('pilot deletes the account', :A, 'authenticated', $$select 'done' from public.delete_account()$$, 'done');
 select 'ok   account and row are gone' where not exists (select 1 from auth.users where id = :A) and not exists (select 1 from public.players where id = :A);
 select 'ok   the other pilot is untouched' where exists (select 1 from public.players where id = :B);

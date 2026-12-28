@@ -4,8 +4,8 @@ import { PROVIDERS, SUPABASE } from './supabase.config';
 
 export type Provider = (typeof PROVIDERS)[number];
 export const LABEL: Record<string, string> = { google: 'Google', facebook: 'Facebook', discord: 'Discord', github: 'GitHub' };
-export interface Profile { name: string; jet: number; skin: number; matches: number; wins: number; kills: number; losses: number }
-export const EMPTY: Profile = { name: '', jet: 0, skin: 0, matches: 0, wins: 0, kills: 0, losses: 0 };
+export interface Profile { name: string; jet: number; skin: number; matches: number; wins: number; kills: number; losses: number; garage: any }
+export const EMPTY: Profile = { name: '', jet: 0, skin: 0, matches: 0, wins: 0, kills: 0, losses: 0, garage: null };
 const RANKS: [number, string][] = [[0, 'Cadet'], [10, 'Pilot Officer'], [40, 'Flying Officer'], [120, 'Flight Lieutenant'], [300, 'Squadron Leader'], [700, 'Wing Commander'], [1500, 'Ace of Aces']];
 export const rank = (kills: number) => { let i = 0; while (i < RANKS.length - 1 && kills >= RANKS[i + 1][0]) i++; const n = RANKS[i + 1]; return { name: RANKS[i][1], next: n ? n[1] : '', left: n ? n[0] - kills : 0, part: n ? (kills - RANKS[i][0]) / (n[0] - RANKS[i][0]) : 1 }; };
 const FAILED = 'Sign-in did not work. Try again.', OFFLINE = 'No connection. Check your internet, then try again.';
@@ -37,7 +37,7 @@ export class Account {
     this.user = u ? { id: u.id, label: String(u.user_metadata?.full_name || u.user_metadata?.name || u.email || 'Pilot'), via: String(u.app_metadata?.provider ?? '') } : null; this.onchange();
   }
   private take(d: any) { if (!d) return; const m: any = { ...EMPTY }; for (const k of Object.keys(EMPTY)) if (d[k] !== undefined && d[k] !== null) m[k] = d[k]; this.me = m; }
-  private async load() { this.me = { ...EMPTY }; const { data, error } = await this.s!.from('players').select('name,jet,skin,matches,wins,kills,losses').maybeSingle(); if (error) { console.warn('profile', error.message); return; } this.take(data); this.onload(this.me); }
+  private async load() { this.me = { ...EMPTY }; const { data, error } = await this.s!.from('players').select('name,jet,skin,matches,wins,kills,losses,garage').maybeSingle(); if (error) { console.warn('profile', error.message); return; } this.take(data); this.onload(this.me); }
   /** waits for the sign-in page to send its answer; coming back to the game without one means the player gave up */
   private wait(): Promise<string | null> { return new Promise((res) => { let t: any = 0; const end = (q: string | null) => { this.answer = null; clearTimeout(t); removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); res(q); }, back = () => { if (document.visibilityState !== 'visible') return; clearTimeout(t); t = setTimeout(() => end(null), 4000); }; this.answer = end; setTimeout(() => { if (this.answer === end) { addEventListener('focus', back); document.addEventListener('visibilitychange', back); } }, 1200); }); }
   /** returns a message for the player, or nothing when it worked */
@@ -54,6 +54,9 @@ export class Account {
   async signOut() { if (!this.s) return; await this.s.auth.signOut({ scope: 'local' }); await this.set(null); }
   /** name, jet and paint follow the player to other devices */
   async save(p: Partial<Pick<Profile, 'name' | 'jet' | 'skin'>>) { if (!this.u || !this.s) return; if (!Object.entries(p).some(([k, v]) => (this.me as any)[k] !== v)) return; Object.assign(this.me, p); await this.call('save_pilot', { p_name: this.me.name.slice(0, 16), p_jet: this.me.jet, p_skin: this.me.skin }); }
+  /** credits and everything bought or fitted; waits a moment, because in the hangar one tap follows the next */
+  saveGarage(g: unknown) { clearTimeout(this.gt); if (this.u && this.s) this.gt = setTimeout(() => { if (this.u) void this.call('save_garage', { p_garage: g }); }, 1200); }
+  private gt: any = 0;
   /** adds one finished match */
   async record(m: { win: boolean; kills: number; losses: number }) { if (!this.u) return; const k = Math.min(60, m.kills), l = Math.min(200, m.losses); this.me.matches++; if (m.win) this.me.wins++; this.me.kills += k; this.me.losses += l; this.onchange(); await this.call('record_match', { p_win: m.win, p_kills: k, p_losses: l }); }
   private async call(fn: string, a: any) { const { data, error } = await this.s!.rpc(fn, a); if (error) console.warn(fn, error.message); else { this.take(data); this.onchange(); } }
