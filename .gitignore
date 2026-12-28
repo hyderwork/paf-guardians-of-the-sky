@@ -6,3 +6,4 @@ public/terrain/
 !.env.example
 .vercel/
 *.log
+out/

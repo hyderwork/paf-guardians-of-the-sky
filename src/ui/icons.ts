@@ -6,6 +6,7 @@ const P: Record<string, string> = {
   roll: '<path d="M4.2 13.5A7.9 7.9 0 1 1 8 18.8"/><path d="M3 9.6l1.2 4 4-1.2M9.3 12h5.4M12 9.9v3.7"/>',
   flip: '<path d="M7 20V9.5a5 5 0 0 1 10 0V14"/><path d="M13.4 11l3.6 3.6L20.6 11"/>',
   reload: '<path d="M19.8 12a7.8 7.8 0 1 1-2.5-5.7"/><path d="M20 3v4.2h-4.2"/><path d="M12 8.5v7M9.6 10.9 12 8.5l2.4 2.4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c.6-4.2 3.7-6.3 8-6.3s7.4 2.1 8 6.3"/>',
   menu: '<path d="M4.5 7.5h15M4.5 12h15M4.5 16.5h15"/>',
   cam: '<rect x="3" y="7" width="12.5" height="10" rx="2.5"/><path d="M15.5 11l5-2.8v7.6l-5-2.8"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',

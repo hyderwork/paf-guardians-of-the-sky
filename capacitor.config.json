@@ -1,0 +1,13 @@
+{
+  "appId": "com.hyderwork.guardiansofthesky",
+  "appName": "Guardians of the Sky",
+  "webDir": "dist",
+  "backgroundColor": "#05080e",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

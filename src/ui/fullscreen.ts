@@ -1,6 +1,7 @@
+import { native } from '../native';
 const d = document as any, r = document.documentElement as any;
-export const isFull = () => !!(d.fullscreenElement || d.webkitFullscreenElement) || matchMedia('(display-mode: fullscreen)').matches || (navigator as any).standalone === true;
-export const canFull = () => !!(r.requestFullscreen || r.webkitRequestFullscreen) && (d.fullscreenEnabled ?? d.webkitFullscreenEnabled ?? true) !== false;
+export const isFull = () => native || !!(d.fullscreenElement || d.webkitFullscreenElement) || matchMedia('(display-mode: fullscreen)').matches || (navigator as any).standalone === true;
+export const canFull = () => !native && !!(r.requestFullscreen || r.webkitRequestFullscreen) && (d.fullscreenEnabled ?? d.webkitFullscreenEnabled ?? true) !== false;
 export async function goFull(): Promise<boolean> {
   if (isFull()) return true; if (!canFull()) return false;
   try { await (r.requestFullscreen ? r.requestFullscreen({ navigationUI: 'hide' }) : r.webkitRequestFullscreen()); } catch { return false; }

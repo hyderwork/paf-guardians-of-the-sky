@@ -2,6 +2,7 @@ import { F } from '../../shared/flight';
 import type { Controls } from '../game/input';
 import { ICON } from './fullscreen';
 import { icon, tap } from './icons';
+import { native } from '../native';
 
 /** On-screen controls: floating stick, throttle slider (top end lights the afterburner), action buttons, drag to look. */
 export function mountTouch(root: HTMLElement, c: Controls, act: (a: 'cam' | 'pause' | 'full' | 'mic') => void, easy: boolean) {
@@ -15,7 +16,7 @@ export function mountTouch(root: HTMLElement, c: Controls, act: (a: 'cam' | 'pau
   const badge = (e: HTMLElement) => { e.classList.add('arm'); const n = document.createElement('em'); e.append(n); return n; };
   let mb: HTMLElement, fb: HTMLElement, rb: HTMLElement, mn: HTMLElement, fn: HTMLElement, rn: HTMLElement; const weapons = (m: HTMLElement, f: HTMLElement, q: HTMLElement) => { mb = m; fb = f; rb = q; mn = badge(m); fn = badge(f); rn = badge(q); hold(m, (v) => v && c.hit(F.MISSILE)); hold(f, (v) => v && c.hit(F.FLARE)); hold(q, (v) => v && c.hit(F.RELOAD)); };
   const arms = () => { root.classList.toggle('spec', !!c.spec); const a = c.arms, p = (e: HTMLElement, v: number) => e.style.setProperty('--p', String(v)); mb.hidden = !a.combat; mn.textContent = a.rl ? '…' : String(a.mis); p(mb, a.rl || (a.mis < a.max ? a.misT : 0)); mb.classList.toggle('empty', !a.mis || !!a.rl); mb.classList.toggle('ready', a.lock >= 1 && a.mis > 0 && !a.rl); fn.textContent = String(a.flr); p(fb, a.rl || (a.flr < a.flrMax ? a.flrT : 0)); fb.classList.toggle('empty', !a.flr); rb.hidden = !a.need && !a.rl; rn.hidden = !a.rl; rn.textContent = Math.round(a.rl * 100) + '%'; p(rb, a.rl); rb.classList.toggle('call', !a.rl && ((a.combat && !a.mis) || !a.flr)); };
-  const fs = el('b sm', `left:calc(${L} + 126px);top:12px`); fs.innerHTML = ICON(false); fs.innerHTML += '<span>FULL</span>'; fs.setAttribute('aria-label', 'full screen'); fs.onclick = () => { tap(); act('full'); }; // needs a real click for permission
+  const fs = el('b sm', `left:calc(${L} + 126px);top:12px`); fs.innerHTML = ICON(false); fs.innerHTML += '<span>FULL</span>'; fs.setAttribute('aria-label', 'full screen'); fs.onclick = () => { tap(); act('full'); }; fs.hidden = native; // needs a real click for permission
   const mic = el('b sm mic', `left:calc(${L} + 14px);top:66px`, 'MIC'); face(mic, 'mic', 19); mic.onclick = () => { tap(); act('mic'); }; const mics = () => { const m = c.arms.mic; mic.hidden = !m; mic.classList.toggle('live', m === 3); mic.classList.toggle('off', m === 1); }; // needs a real click for permission
   const sc = el('b sm', `left:calc(${L} + 238px);top:12px`, 'SCORE'); face(sc, 'score', 19); hold(sc, (v) => (c.touch.score = v)); const scs = () => { sc.hidden = !c.arms.team; };
   if (easy) {
