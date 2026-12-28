@@ -1,0 +1,34 @@
+name: Emulator probe
+on: { push: { branches: [probe] } }
+permissions: { contents: read, actions: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix: { v: [new1, new2, old, nolite, oldfx, noloops, nomirror] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm i --no-save --ignore-scripts ws
+      - name: Get the app
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download ${{ matrix.v == 'old' && '52285446639' || '52298702367' }} -n android -D out && ls -la out
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        env: { V: "${{ matrix.v }}" }
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: Nexus 5
+          disable-animations: true
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -skin 640x360 -noaudio -no-boot-anim -no-snapshot
+          script: node tests/probe.mjs
+      - if: always()
+        run: sudo dmesg | tail -25; free -m; ls -la /tmp/android-runner 2>/dev/null

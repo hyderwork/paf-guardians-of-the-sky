@@ -1,0 +1,20 @@
+import { execSync } from 'node:child_process'; import WebSocket from 'ws';
+const ID = 'com.hyderwork.guardiansofthesky.test', sh = (c, o = {}) => execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: 'pipe', timeout: 60000, ...o }), wait = (s) => new Promise((r) => setTimeout(r, s * 1000)), V = process.env.V, T0 = Date.now(), log = (...a) => console.log('PROBE', V, Math.round((Date.now() - T0) / 1000) + 's', ...a);
+sh('adb shell wm size 360x640'); sh('adb shell wm density 120'); await wait(4); sh('adb shell settings put secure immersive_mode_confirmations confirmed'); sh('adb install -r out/Guardians-test.apk', { timeout: 200000 }); sh(`adb shell am start -W -n ${ID}/com.hyderwork.guardiansofthesky.MainActivity`);
+let ws; for (let i = 0; i < 60 && !ws; i++) { await wait(2); try { const pid = sh(`adb shell pidof ${ID}`).trim(); sh(`adb forward tcp:9222 localabstract:webview_devtools_remote_${pid}`); const p = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((x) => x.type === 'page' && /localhost/.test(x.url)); if (p) ws = new WebSocket(p.webSocketDebuggerUrl); } catch {} }
+if (!ws) { log('no page'); process.exit(1); } await new Promise((r) => ws.on('open', r)); let id = 0; const wants = new Map();
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id) { wants.get(m.id)?.(m); wants.delete(m.id); } else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) log('console', m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300)); });
+const send = (method, params = {}) => new Promise((r) => { wants.set(++id, r); ws.send(JSON.stringify({ id, method, params })); }), js = async (e) => (await Promise.race([send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }), wait(30)]))?.result?.result?.value;
+const hook = `(()=>{const V=${JSON.stringify(V)};const o=WebGL2RenderingContext.prototype.shaderSource;WebGL2RenderingContext.prototype.shaderSource=function(s,t){const a=t;
+ if(V==='nolite') t=t.replace(/#define LITE 1/,'');
+ if(V==='oldfx') t=t.replace(/float h\\(vec2 p\\)\\{ vec3 q=fract\\(vec3\\(p\\.xyx\\)[^\\n]*?q\\.z\\); \\}/,'float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }');
+ if(V==='noloops'||V==='nomirror') t=t.replace(/vec3 Rn=normalize\\(R\\); for\\(int i=0[^\\n]*\\n/,'\\n');
+ if(V==='noloops') t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn\\.x[^\\n]*\\n/,'\\n');
+ if(a!==t)(window.__hit=window.__hit||[]).push(a.length-t.length);return o.call(this,s,t)}})()`;
+await send('Runtime.enable'); await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: hook });
+await js(`localStorage.setItem('gots-prefs', JSON.stringify({ quality: 'low', auto: false, scale: 0.4, clouds: false, blur: false, bloom: false, fpsCap: 30, lookV: 1, name: 'Tester', seenCtl: 9 })); location.reload(); 1`); await wait(3);
+let ready = false, live = false; for (let i = 0; i < 90; i++) { await wait(4); let alive = true; try { alive = sh('adb devices').includes('emulator-5554\tdevice'); } catch { alive = false; } if (!alive) { log('EMULATOR GONE', ready ? 'after ready' : 'while loading', live ? 'in flight' : ''); process.exit(1); }
+  const m = await js("(document.getElementById('bootmsg')?.textContent||'')+' | '+JSON.stringify(window.__hit||0)+' | '+(!!document.querySelector('.press:not([hidden])'))+' | '+(window.__game?__game.probe().phase:'')"); if (i % 4 === 0) log(m);
+  if (!ready && /true/.test(m ?? '')) { ready = true; log('READY', m); await js("document.getElementById('boot').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));dispatchEvent(new KeyboardEvent('keydown',{code:'Enter'}));1"); await wait(6); await js("document.querySelector('[data-a=solo]')?.click();1"); await wait(3); await js("document.querySelector('.go')?.click();1"); await wait(4); await js("document.querySelector('[data-ok]')?.click();1"); }
+  if (/live/.test(m ?? '')) { if (!live) { live = i; log('LIVE'); } if (i - live > 8) { log('PASSED, flew for 30 s'); process.exit(0); } } }
+log('time over'); process.exit(1);
