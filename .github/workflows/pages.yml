@@ -18,6 +18,7 @@ jobs:
       - name: Publish to the gh-pages branch
         run: |
           cd dist && touch .nojekyll
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json # this branch only holds files; Vercel must not try to build it
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

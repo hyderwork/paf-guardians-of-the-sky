@@ -39,6 +39,7 @@ jobs:
       - name: Keep the unsigned store file on a branch of its own
         run: |
           mkdir -p /tmp/shots && cp out/*.png out/*.aab /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json # this branch only holds files; Vercel must not try to build it
           git init -q -b android-build && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Store file ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-build || true
   emulator:
@@ -70,5 +71,6 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/shots && cp out/*.png /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json # this branch only holds files; Vercel must not try to build it
           git init -q -b android-shots && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Emulator screenshots ${GITHUB_SHA::7}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-shots || true

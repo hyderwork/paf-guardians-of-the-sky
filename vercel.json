@@ -29,5 +29,11 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "gh-pages": false,
+      "android-*": false
+    }
+  }
 }
