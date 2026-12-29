@@ -1,8 +1,14 @@
 [
   {
+    "v": "0.8.2",
+    "items": [
+      "Fixed: touch buttons could stop the picture on some Android phones"
+    ]
+  },
+  {
     "v": "0.8.1",
     "items": [
-      "Fixed: buttons and picture could disappear on some Android phones",
+      "Free flight: the Night choice is no longer hidden behind the buttons",
       "Night is brighter, and buttons are easy to see in the dark",
       "Night vision really shows the ground now"
     ]
