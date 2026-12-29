@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { flagPic } from '../../shared/flags';
 
 // Atlas layout, about 0.066 uv per metre everywhere
 export const UV = {
@@ -71,4 +72,11 @@ export function crescent(g: CanvasRenderingContext2D, cx: number, cy: number, r:
 }
 export const flagTex = () => decalTexture((g, w, h) => { g.fillStyle = '#eef0ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#0b4a2a'; g.fillRect(w * 0.25, 0, w * 0.75, h); crescent(g, w * 0.62, h * 0.52, h * 0.29, '#eef0ee'); }, 384, 256);
 export const roundelTex = () => decalTexture((g, w) => { const c = w / 2; g.fillStyle = '#1a4631'; g.beginPath(); g.arc(c, c, c * 0.98, 0, 7); g.fill(); g.fillStyle = '#c4c9c6'; g.beginPath(); g.arc(c, c, c * 0.52, 0, 7); g.fill(); });
+const flags = new Map<number, { flag: THREE.Texture; round: THREE.Texture }>();
+/** a country flag for the tail and the same flag cut round for the wings, a little worn like everything else on the jet. The picture arrives a moment later. */
+export function countryTex(n: number): { flag: THREE.Texture; round: THREE.Texture } {
+  let f = flags.get(n); if (f) return f; const make = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [c.getContext('2d')!, t] as const; }, [a, flag] = make(320, 240), [b, round] = make(256, 256); flags.set(n, (f = { flag, round }));
+  const worn = (g: CanvasRenderingContext2D, w: number, h: number) => { g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.22})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 2); } g.globalCompositeOperation = 'source-over'; };
+  const p = new Image(); p.onload = () => { a.drawImage(p, 0, 0, 320, 240); worn(a, 320, 240); b.fillStyle = '#eef0ee'; b.beginPath(); b.arc(128, 128, 126, 0, 7); b.fill(); b.save(); b.beginPath(); b.arc(128, 128, 114, 0, 7); b.clip(); b.drawImage(p, -24, 14, 304, 228); b.restore(); worn(b, 256, 256); flag.needsUpdate = round.needsUpdate = true; }; p.onerror = () => flags.delete(n) /* tried again with the next jet */; p.src = flagPic(n); return f;
+}
 export const textTex = (s: string, col = 'rgba(35,40,46,.85)', font = '700 92px "Arial Narrow",Arial,sans-serif', w = 512, h = 128) => decalTexture((g) => { g.fillStyle = col; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, w / 2, h / 2); }, w, h);

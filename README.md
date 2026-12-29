@@ -23,7 +23,9 @@ It is not made by, endorsed by, or connected to any air force. Performance, weap
 - Four aircraft shaped after the JF-17, F-16, J-10C and Mirage 5, each with its own handling, weapons and radar. Four liveries, a working cockpit and five cameras.
 - Four maps of 49 × 49 km that tile without edges: Karakoram Valley, Ice Wall, Red Dunes and Makran Coast with a port city. Volumetric clouds, five times of day and four kinds of weather.
 - Radio calls from a tower, a ground controller, other traffic and the cockpit warning voice, with subtitles.
-- Voice chat between the pilots in a room, in the air only with your own team if you like.
+- Play online with strangers: 3 v 3 that starts at once, or 1 v 1 with the next real pilot. Or with friends by link, up to 4 v 4.
+- Voice and message chat with your own team or with everybody.
+- The flag of your country on your jet, 249 to choose from.
 - Instant arcade controls for mouse, keys, touch, tilt and gamepad, a roll-and-pull scheme, and a full simulator scheme. Full screen. Five graphics presets.
 
 ![On a phone](docs/phone.jpg)

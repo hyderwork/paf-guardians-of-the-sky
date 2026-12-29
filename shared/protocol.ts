@@ -34,6 +34,12 @@ export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   s.size = Math.round(num(x.size, 2, 4, s.size)); if (typeof x.fill === 'boolean') s.fill = x.fill; if (typeof x.equal === 'boolean') s.equal = x.equal; if (x.vc === 'team' || x.vc === 'all') s.vc = x.vc; s.traffic = Math.round(num(x.traffic, 0, 6, s.traffic)); if (s.start === 'stand' && s.mode !== 'free') s.start = 'runway'; if (s.mode === 'team') s.start = 'air';
   return s;
 }
+/** what pilots fly when the game brings them together. Everybody gets the jet as it left the factory, so new pilots have a fair chance. */
+export type PubMode = 'team' | 'duel';
+export const isPub = (x: unknown): x is PubMode => x === 'team' || x === 'duel';
+export function pubSettings(mode: PubMode, map: unknown): Settings { const one = <T>(l: T[]) => l[Math.floor(Math.random() * l.length)]; return cleanSettings({ mode, map: isMap(map) ? map : 'valley', size: 3, score: mode === 'team' ? 20 : 5, minutes: 8, time: one([6.6, 11, 16.6, 17.75]), weather: one(['clear', 'scattered', 'scattered']), start: 'air', bot: 1, fill: true, equal: true, regen: true, vc: 'team' }); }
+/** an open match as the server lists it: code, mode, pilots in it, free seats, when it opened */
+export interface OpenRoom { c: string; m: PubMode; h: number; f: number; t: number }
 export const cleanName = (x: any): string => {
   const s = typeof x === 'string' ? x.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) : '';
   return s || 'Pilot-' + Math.floor(100 + Math.random() * 900);
@@ -41,7 +47,7 @@ export const cleanName = (x: any): string => {
 
 export interface PlayerInfo { id: number; name: string; ready: boolean; host: boolean; bot: boolean; on: boolean; skin: number; jet: number; k: number; d: number; dmg: number; as: number /* assists */; team: number; ping: number }
 export type Phase = 'lobby' | 'count' | 'live' | 'end';
-export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number; scores: [number, number] /* team 1, team 2 */; /** the computer-flown jets of the air base */ traffic?: { id: number; name: string; jet: number; skin: number }[] }
+export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number; scores: [number, number] /* team 1, team 2 */; /** a match with pilots who found each other through the game: no owner, nothing to set */ pub?: boolean; /** the computer-flown jets of the air base */ traffic?: { id: number; name: string; jet: number; skin: number }[] }
 
 /** plane slot in a snapshot: [playerId, ackSeq, ammo, missiles, flares, lockTarget, lock 0..1, threat bits, respawn s, oob s, next missile 0..1, next flare 0..1, full reload 0..1 (0 = not reloading), seconds without control, ...packPlane] */
 export const HEAD = 14;
@@ -64,4 +70,4 @@ export type GameEvent =
   | { e: 'touch'; id: number; vs: number }
   | { e: 'phase'; phase: Phase; win?: number }
   | { e: 'tower'; say: 'line' | 'go' | 'land' | 'around' | 'taxi'; id: number }
-  | { e: 'chat'; id: number; msg: string };
+  | { e: 'chat'; id: number; msg: string; /** only the sender's side got it */ tm?: 1 };

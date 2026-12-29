@@ -3,6 +3,8 @@
 - **It does not look like Unreal Engine 5.** It is a strong browser renderer: no ray tracing, no screen-space reflections, and terrain detail comes from generated textures.
 - The four jets are modelled from general knowledge of their shapes, not from measured drawings. Small proportions will be off. All four share one cockpit layout. Their performance numbers are invented for play.
 - **Radio voices are computer-generated** (Kokoro-82M). A few lines are Urdu spoken by a voice that was not made for Urdu, so the accent is off.
+- Online matches with strangers live in the memory of one server copy. If the host runs two copies, two people can wait on different ones for up to ten seconds before the game brings them together.
+- The word filter in matches with strangers only knows common English and Roman Urdu words.
 - Voice chat goes directly between two devices where the networks allow it. Where they do not, it goes through the match connection in telephone quality, with a little more delay.
 - When a friend turns on voice chat you hear them straight away. Use Mute, or leave voice chat, if you do not want that. On iPhone the system may lower the game's sound quality while the microphone is in use.
 - Random diving close to the ground can still end in a crash on Ice Wall, where the slopes are steepest.

@@ -31,7 +31,7 @@ const r1 = (v: V3, k = 10) => v.map((x) => Math.round(x * k) / k);
 
 export class Room {
   players: Player[] = []; phase: Phase = 'lobby'; k = 0; left = 0; events: GameEvent[] = []; settings: Settings; dirty = true;
-  /** other jets at the air base, in free flight only */ traffic: Traffic | null = null;
+  /** other jets at the air base, in free flight only */ traffic: Traffic | null = null; /** pilots who do not know each other: nobody owns the room */ pub = false;
   missiles: Missile[] = []; bullets: Bullet[] = []; flares: Flare[] = []; private nid = 1; private pid = 1; max = 2; scores: [number, number] = [0, 0];
   constructor(public code: string, public terrain: Terrain, s: Partial<Settings> = {}) { this.settings = cleanSettings(s); this.refit(); }
   get teams() { return this.settings.mode === 'team'; }
@@ -58,9 +58,9 @@ export class Room {
   /** computer pilots take what the humans left empty */
   private fill() { this.players = this.players.filter((p) => !p.bot); if (this.settings.fill) for (const t of [1, 2]) while (this.players.filter((p) => p.team === t).length < this.settings.size) this.addBot(t); }
   private addBot(team: number) { const used = this.players.map((p) => p.name), free = AI_NAMES.filter((n) => !used.includes(n + ' (AI)')); return this.addPlayer(free[Math.floor(Math.random() * free.length)] + ' (AI)', true, team); }
-  canStart() { const o = this.humans(); return o.length > 0 && o.every((p) => p.host || p.ready || !p.on) && (this.settings.fill || (this.humans(1).length > 0 && this.humans(2).length > 0)); }
+  canStart() { const o = this.humans(); if (this.pub) return o.length > 0; return o.length > 0 && o.every((p) => p.host || p.ready || !p.on) && (this.settings.fill || (this.humans(1).length > 0 && this.humans(2).length > 0)); }
 
-  info(): RoomInfo { return { code: this.code, phase: this.phase, settings: this.settings, max: this.max, scores: [...this.scores], players: this.players.map(({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping }) => ({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping })), ...(this.traffic ? { traffic: this.traffic.info() } : {}) }; }
+  info(): RoomInfo { return { ...(this.pub ? { pub: true } : {}), code: this.code, phase: this.phase, settings: this.settings, max: this.max, scores: [...this.scores], players: this.players.map(({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping }) => ({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping })), ...(this.traffic ? { traffic: this.traffic.info() } : {}) }; }
   get(id: number) { return this.players.find((p) => p.id === id); }
 
   addPlayer(name: string, bot = false, team = 0): Player | null {
@@ -69,7 +69,7 @@ export class Room {
     else if (this.players.length >= this.max) return null;
     const used = this.players.map((p) => p.skin); let skin = 0; while (used.includes(skin)) skin++; if (this.teams && bot) skin = team;
     const p: Player = {
-      id: this.pid++, name, ready: bot, host: !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, jet: bot ? (this.settings.foe >= 0 ? this.settings.foe : Math.floor(Math.random() * JETS.length)) : 0, k: 0, d: 0, dmg: 0, as: 0, team, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
+      id: this.pid++, name, ready: bot, host: !this.pub && !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, jet: bot ? (this.settings.foe >= 0 ? this.settings.foe : Math.floor(Math.random() * JETS.length)) : 0, k: 0, d: 0, dmg: 0, as: 0, team, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
       ammo: 0, mis: 0, flares: 0, misT: 0, flrT: 0, rl: 0, rlMax: 0, salvo: 0, salvoT: 0, flareCd: 0, gunT: 0, lock: 0, lockTo: 0, respawn: 0, oob: 0, prevF: 0, out: 0, bumpT: 0, hist: [], starve: 0, hurtBy: 0, hurtAt: -1e9, bot_: bot ? new Bot(this.settings.bot) : null, gone: 0, leftGround: false, safe: 0, tgt: 0, tgtT: 0, harm: new Map(),
     };
     if (bot) p.host = false;

@@ -38,6 +38,8 @@ const P: Record<string, string> = {
   flame: '<path d="M12 3c1 3.500 5 5.500 5 10.200A5 5 0 0 1 12 18.500a5 5 0 0 1-5-5.100c0-2.300 1.200-3.600 2.200-5 .5 1.300 1 1.800 1.800 2.200C10.800 8 10.800 5.500 12 3z"/><path d="M8 21.200h8"/>',
   shield: '<path d="M12 3l7.500 2.800v5.400c0 4.600-3 8-7.500 9.800-4.500-1.800-7.500-5.200-7.500-9.800V5.800z"/><path d="M12 7.500v8.500"/>',
   coin: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7l1.500 3.300 3.600.4-2.700 2.400.8 3.500L12 14.800l-3.200 1.800.8-3.500-2.700-2.400 3.600-.4z"/>',
+  flag: '<path d="M5.5 21V3.800M5.500 4.800c4-2.300 8 2.300 13.500 0v9c-5.500 2.300-9.500-2.300-13.500 0"/>',
+  globe: '<circle cx="12" cy="12" r="8.800"/><path d="M3.200 12h17.600M12 3.200c5 5 5 12.600 0 17.600M12 3.200c-5 5-5 12.600 0 17.600"/>',
   info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.5"/><circle cx="12" cy="7.7" r=".6" fill="currentColor"/>',
 };
 export const icon = (n: string, z = 24) => `<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] ?? ''}</svg>`;

@@ -26,6 +26,10 @@ scripts/  bake-terrain.mjs   builds the maps at install time
 
 **Team battles.** `Room` gives every pilot a side, keeps the team score, and fills empty seats with computer pilots when the match starts. A friend who joins late replaces one, and a leaver is replaced by one. Any browser can be told apart by `PROTOCOL`: rooms refuse a page from an older build.
 
+**Matches with strangers.** The client reads the open matches from `GET /api/ws`, joins the fullest one, or sends `quick`, and the server opens a room with `Room.pub` set. Such a room has no owner and runs itself (`RoomHost.self`): a team battle starts at once with computer pilots in the free seats, a 1 v 1 starts when the second pilot arrives. Messages are cleaned by `shared/clean.ts`, and voice only goes through the match link, so nobody learns the address of a stranger.
+
+**Flags.** `shared/flags.ts` lists the countries. The place in the list travels in bits 18 to 26 of the look number, so new flags only go at the end. Pictures are made by `scripts/build-flags.mjs`.
+
 **Voice chat.** Sound goes over its own WebRTC connection between each pair of browsers. Until that stands, or where a network blocks it (there is no TURN server), `relay.ts` sends 12 kHz ADPCM through the match link as message `a`, about 6 kB a second while somebody speaks. In both cases, in the team channel the sender swaps the track for silence towards the other side, so an enemy never receives your voice. Nothing is recorded or stored. While somebody can be heard, `Game.mixVoice` silences the recorded radio (its calls become subtitles, three life-saving warnings stay) and lowers everything else; friends have their own path past the limiter.
 
 **Differences from the original brief**

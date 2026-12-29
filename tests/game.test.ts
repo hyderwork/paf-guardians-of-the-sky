@@ -8,6 +8,9 @@ import { RULES, Room } from '../shared/room.js';
 import { JETS, jetOf } from '../shared/jets.js';
 import { LEVELS, PARTS as UPS, jetCode, kindOf, partsOf } from '../shared/jets.js';
 import { COST, FLAMES, PAINTS, START, TINTS, VINYLS, balance, cleanGarage, cleanJet, cleanLook, fitted, lookCode, lookOf, mergeGarage, newGarage, pay, spent } from '../shared/garage.js';
+import { FLAGS, findFlags, flagOf } from '../shared/flags.js';
+import { mask, rude } from '../shared/clean.js';
+import { pubSettings } from '../shared/protocol.js';
 import { spoken } from '../shared/names';
 import { RoomHost } from '../shared/host.js';
 import { steer } from '../shared/steer.js';
@@ -86,8 +89,8 @@ test('a jet and its upgrades travel as one number', () => {
   for (const bad of [-1, 7, 1e9, NaN, 'x', null, undefined, {}, 8 * (LEVELS + 1) ** UPS.length]) assert.equal(cleanJet(bad), undefined, String(bad));
 });
 test('looks survive the trip and nonsense becomes a plain jet', () => {
-  for (let i = 0; i < PAINTS.length; i++) for (let v = 0; v < VINYLS.length; v++) { const l = { paint: i, vinyl: v, tint: (i + v) % TINTS.length, flame: v % FLAMES.length }; assert.deepEqual(lookOf(lookCode(l)), l); }
-  assert.deepEqual(lookOf(cleanLook((1 << 18) - 1)!), { paint: 0, vinyl: 0, tint: 0, flame: 0 }); for (const bad of [-5, 1 << 18, 'a', null, NaN]) assert.equal(cleanLook(bad), undefined);
+  for (let i = 0; i < PAINTS.length; i++) for (let v = 0; v < VINYLS.length; v++) { const l = { paint: i, vinyl: v, tint: (i + v) % TINTS.length, flame: v % FLAMES.length, flag: (i * 17 + v) % (FLAGS.length + 1) }; assert.deepEqual(lookOf(lookCode(l)), l); }
+  assert.deepEqual(lookOf(cleanLook((1 << 18) - 1)!), { paint: 0, vinyl: 0, tint: 0, flame: 0, flag: 0 }); assert.equal(lookOf(511 << 18).flag, 0); for (const bad of [-5, 2 ** 27, 'a', null, NaN]) assert.equal(cleanLook(bad), undefined);
 });
 test('credits: spending, earning, damaged saves and two devices', () => {
   const g = newGarage(2); assert.equal(balance(g), START); assert.equal(g.jets[3].paint, 2); g.jets[0].lv[0] = 2; g.paints.push(10); assert.equal(balance(g), START - COST[0] - COST[1] - PAINTS[10].cost); g.earned += pay(true, 5); assert.equal(pay(true, 5), 450); assert.equal(pay(false, 1e9), 100 + 40 * 60);
@@ -129,3 +132,27 @@ test('free flight with friends: everybody gets his own parking, old versions are
   for (let k = 0; k < 40; k++) h.tick(); assert.ok(a.box.some((m) => m.t === 's' && m.b?.length === 4)); const j = h.room.traffic!.jets.find((x) => !x.plane.ground)!; p.plane!.ground = false; p.plane!.p = [...j.plane.p]; p.plane!.v = [0, 0, 150]; h.tick(); assert.ok(p.plane!.dead && j.plane.dead);
 });
 
+
+test('flags: every country once, with a picture, easy to find, and saved with the pilot', () => {
+  assert.ok(FLAGS.length >= 240 && FLAGS.length < 511); assert.equal(new Set(FLAGS.map((f) => f[0])).size, FLAGS.length); for (const [c, n] of FLAGS) { assert.ok(existsSync(`public/flags/${c}.webp`), c); assert.ok(n.length > 1 && !/^[A-Z]{2}$/.test(n), c); }
+  const of = (q: string) => findFlags(q).map((i) => flagOf(i)![0]); assert.equal(of('pak')[0], 'pk'); assert.ok(of('turk').includes('tr')); assert.deepEqual(of('reunion'), ['re']); assert.equal(findFlags('').length, FLAGS.length); assert.deepEqual(findFlags('zzzz'), []);
+  const g = newGarage(); g.flag = findFlags('pakistan')[0]; assert.equal(lookOf(fitted(g, 2).skin).flag, g.flag); assert.equal(cleanGarage(JSON.parse(JSON.stringify(g))).flag, g.flag); assert.equal(cleanGarage({ flag: 9999 }).flag, 0); assert.equal(mergeGarage(newGarage(), g).flag, g.flag);
+});
+const PUB = (mode: 'team' | 'duel') => new RoomHost('PUBLIC', T, pubSettings(mode, 'valley'), undefined, true), ticks = (h: RoomHost, n: number) => { for (let i = 0; i < n; i++) h.tick(); };
+test('strangers, team battle: starts at once with computer pilots, newcomers take their seats, goes on by itself', () => {
+  const h = PUB('team'), a = CN(), b = CN(); h.join(a, 'Ali'); h.tick(); assert.equal(h.room.phase, 'count'); assert.equal(h.room.players.length, 6); assert.equal(h.room.players.filter((p) => p.bot && !p.name.endsWith('(AI)')).length, 0); assert.equal(h.open, 5); ticks(h, 130); assert.equal(h.room.phase, 'live');
+  h.join(b, 'Omar'); ticks(h, 2); assert.equal(h.room.players.length, 6); assert.equal(h.room.humans().length, 2); assert.deepEqual(h.room.humans().map((p) => p.team).sort(), [1, 2]); assert.ok(h.room.players.every((p) => !p.host)); assert.equal(h.room.info().pub, true);
+  for (const m of [{ t: 'set', s: { score: 1 } }, { t: 'kick', id: h.room.humans()[1].id }, { t: 'team', n: 1 }, { t: 'start' }, { t: 'lobby' }]) h.message(a, m); assert.equal(h.room.settings.score, 20); assert.equal(h.room.humans().length, 2);
+  h.room.finish(); h.tick(); const now = Date.now; try { Date.now = () => now() + 6000; h.message(a, { t: 'p' }); h.message(b, { t: 'p' }); h.tick(); assert.equal(h.room.phase, 'end'); Date.now = () => now() + 15200; h.message(a, { t: 'p' }); h.message(b, { t: 'p' }); h.tick(); assert.equal(h.room.phase, 'count'); } finally { Date.now = now; }
+});
+test('strangers, 1 v 1: waits for a second real pilot, then starts; nobody else gets in, and a finished match is not offered', () => {
+  const h = PUB('duel'), a = CN(), b = CN(); h.join(a, 'Ali'); ticks(h, 90); assert.equal(h.room.phase, 'lobby'); assert.equal(h.open, 1); h.join(b, 'Omar'); h.tick(); assert.equal(h.room.phase, 'count'); assert.equal(h.open, 0); assert.equal(h.join(CN(), 'C'), 'FULL'); ticks(h, 130); h.message(b, { t: 'leave' }); h.tick(); assert.equal(h.room.phase, 'end'); assert.equal(h.open, 0);
+});
+test('messages: to the own side or to everybody, cleaned between strangers; no direct connection between them', () => {
+  const h = PUB('team'), l = [CN(), CN(), CN()]; l.forEach((c, i) => h.join(c, 'P' + i)); ticks(h, 2); const team = (i: number) => h.room.humans()[i].team, got = (i: number) => l[i].box.flatMap((m) => (m.t === 'e' ? m.ev : [])).filter((e: any) => e.e === 'chat' && e.id); l.forEach((c) => (c.box.length = 0));
+  h.message(l[0], { t: 'chat', m: 'cover me', to: 'team' }); h.tick(); for (let i = 0; i < 3; i++) assert.equal(got(i).length, team(i) === team(0) ? 1 : 0); assert.equal(got(0)[0].tm, 1); h.message(l[1], { t: 'chat', m: 'visit www.bad.com you FuCk3r', to: 'all' }); h.tick(); for (let i = 0; i < 3; i++) { const t = got(i).at(-1); assert.equal(t.msg, 'visit [link] you ******'); assert.equal(t.tm, undefined); }
+  l.forEach((c) => (c.box.length = 0)); h.message(l[0], { t: 'v', d: { k: 'offer', sdp: 'x' } }); h.message(l[0], { t: 'v', d: { k: 'hi', on: 1 } }); assert.deepEqual(l[1].box.filter((m) => m.t === 'v').map((m) => m.d.k), ['hi']);
+});
+test('rough words are caught, ordinary ones are not', () => {
+  for (const w of ['f u', 'class', 'Assassin', 'Shitta', 'Scunthorpe United', 'Harimau', 'Randy', 'Peacock', 'Gandalf', 'cocktail', 'grape', 'Nigeria', 'Pakistan zindabad', 'bohat acha khela', 'good game 5.0', 'mast']) assert.equal(mask(w), w); for (const w of ['fuuuck', 'F.U.C.K', 'chut1ya', 'chutiya', 'b1tch', 'madarchod', 'g@ndu']) assert.ok(mask(w).startsWith('*'), w); assert.ok(rude('xX_fuck_Xx') && rude('Chutiya99') && !rude('Shaheen-512') && !rude('Ali Haider'));
+});

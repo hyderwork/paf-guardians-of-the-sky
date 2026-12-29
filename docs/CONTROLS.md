@@ -64,7 +64,9 @@ Simulator flight models: Beginner levels the wings and pulls up near terrain. Ar
 | Button | What it does |
 |---|---|
 | MENU, CAM, FULL, SCORE | Pause, camera, full screen, table (hold) |
-| MORE | Opens MAP, RADAR (range), NIGHT (night vision), GEAR, FLAPS and, in a room, CHAT |
+| MORE | Opens MAP, RADAR (range), NIGHT (night vision), GEAR and FLAPS |
+| CHAT | Write to the other pilots, or tap a ready sentence |
+| TEAM / ALL | Who hears your voice and reads your messages in a team battle (key U) |
 | EJECT | Hold for one second |
 | TARGET | Next target |
 | MIC | Voice chat on and off |

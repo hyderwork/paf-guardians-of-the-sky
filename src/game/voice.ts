@@ -14,6 +14,7 @@ interface Pal {
  * never renegotiates: it only swaps the track for silence.
  */
 export class Voice {
+  /** between strangers all sound goes through the match link, so nobody learns the internet address of the others */ shy = false;
   state: VoiceState = 'off'; open = false; muted = false; me = 0;
   private pals = new Map<number, Pal>(); private mic: MediaStream | null = null; private src: AudioNode | null = null; private an: AnalyserNode | null = null; private data = new Uint8Array(256); private left = false;
   onchange: () => void = () => {}; onwant: (id: number) => void = () => {};
@@ -56,7 +57,7 @@ export class Voice {
     if ((this.state as VoiceState) !== 'asking') { mic.getTracks().forEach((t) => t.stop()); return ''; } /* left the room while the browser was asking */ this.mic = mic; this.left = false; this.state = 'wait'; this.snd.unlock(); const c = this.snd.ctx!; this.an = c.createAnalyser(); this.an.fftSize = 256; const s = c.createMediaStreamSource(this.mic); s.connect(this.an); this.src = s;
     void tap(c, s, (d) => { const to = [...this.pals.values()].filter((p) => !this.linked(p) && this.rule(p.id)).map((p) => p.id); if (to.length && this.open) this.pass(d, to); }).then((u) => { if (this.src !== s) { u?.(); return; } this.untap = u; this.relay = !!u; this.refresh(); });
     this.talk(this.open); this.send({ k: 'hi', on: 1 });
-    for (const p of this.pals.values()) { this.apply(p); if (!p.pc) this.begin(p); } this.refresh(); return '';
+    for (const p of this.pals.values()) { this.apply(p); if (!p.pc && !this.shy) this.begin(p); } this.refresh(); return '';
   }
   /** leave voice chat and release the microphone */
   stop(tell = true) { if (tell && this.state !== 'off') this.send({ k: 'bye' }); this.mic?.getTracks().forEach((t) => t.stop()); this.mic = null; this.open = false; this.left = true; this.untap?.(); this.untap = null; this.src?.disconnect(); this.src = null; for (const p of this.pals.values()) { this.drop(p); this.unbox(p); } this.state = 'off'; this.onchange(); }
@@ -100,7 +101,8 @@ export class Voice {
   async message(from: number, d: any) {
     const p = this.pals.get(from); if (!p) return;
     try {
-      if (d?.k === 'hi') { const has = d.on > 0, first = has && !p.on; p.on = has; if (first && !this.mic && !this.left && this.rule(from)) this.onwant(from); if (d.on === 1) this.send({ k: 'hi', on: this.mic ? 2 : 0 }, from); if (!this.linked(p) && !this.left && this.offerer(p) && (has || this.mic) && performance.now() - p.lastOffer > 3000) void this.offer(p); this.refresh(); }
+      if (d?.k === 'hi') { const has = d.on > 0, first = has && !p.on; p.on = has; if (first && !this.mic && !this.left && this.rule(from)) this.onwant(from); if (d.on === 1) this.send({ k: 'hi', on: this.mic ? 2 : 0 }, from); if (!this.shy && !this.linked(p) && !this.left && this.offerer(p) && (has || this.mic) && performance.now() - p.lastOffer > 3000) void this.offer(p); this.refresh(); }
+      else if (d?.k !== 'bye' && this.shy) return;
       else if (d?.k === 'call') { if (!this.linked(p) && !this.left) void this.offer(p); }
       else if (d?.k === 'offer' && typeof d.sdp === 'string') { if (this.left) return; const pc = this.make(p); await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp }); const tr = pc.getTransceivers()[0]; if (tr) { tr.direction = 'sendrecv'; p.tx = tr.sender; await tr.sender.replaceTrack(this.track(p)); } await pc.setLocalDescription(await pc.createAnswer()); const sdp = await this.gathered(pc); if (pc === p.pc) this.send({ k: 'answer', sdp, id: d.id }, from); }
       else if (d?.k === 'answer' && typeof d.sdp === 'string' && d.id === p.sid && p.pc?.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });

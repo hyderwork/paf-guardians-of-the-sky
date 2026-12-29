@@ -1,5 +1,5 @@
 import { RoomHost, Conn } from '../../shared/host';
-import { CODE_RE, PROTOCOL, Settings } from '../../shared/protocol';
+import { CODE_RE, OpenRoom, PROTOCOL, PubMode, Settings } from '../../shared/protocol';
 import type { Terrain } from '../../shared/terrain';
 import type { MapId } from '../../shared/maps';
 import { WS_URL } from '../server';
@@ -38,8 +38,8 @@ function openWs(first: any): Promise<{ ws: WebSocket; welcome: any }> {
   return new Promise((res, rej) => { const ws = new WebSocket(WS_URL), t = setTimeout(() => { ws.close(); rej(new LinkError('TIMEOUT')); }, 9000); ws.onopen = () => ws.send(JSON.stringify(first)); ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'w') { clearTimeout(t); res({ ws, welcome: m }); } else if (m.t === 'err') { clearTimeout(t); ws.close(); rej(new LinkError(m.code)); } }; ws.onerror = ws.onclose = () => { clearTimeout(t); rej(new LinkError('NETWORK')); }; });
 }
 /** Server room. Vercel ends a socket after 5 minutes, so we hand over to a fresh one before that, and retry after any drop. */
-export async function serverLink(name: string, look: Look, make: { create?: Partial<Settings>; join?: string }): Promise<Link> {
-  let first = make.create ? { t: 'create', s: make.create, name, ...look } : ({ t: 'join', v: PROTOCOL, base: 1, code: make.join, name, token: keep(make.join!), ...look } as any), got: any = null; // a room lives on one server instance; a few fresh sockets find it
+export async function serverLink(name: string, look: Look, make: { create?: Partial<Settings>; join?: string; quick?: { mode: PubMode; map: MapId } }): Promise<Link> {
+  let first = make.create ? { t: 'create', s: make.create, name, ...look } : make.quick ? { t: 'quick', v: PROTOCOL, ...make.quick, name, ...look } : ({ t: 'join', v: PROTOCOL, base: 1, code: make.join, name, token: keep(make.join!), ...look } as any), got: any = null; // a room lives on one server instance; a few fresh sockets find it
   for (let i = 0; ; i++) { try { got = await openWs(first); break; } catch (e) { const c = (e as LinkError).code; if (c === 'FULL' || c === 'OLD' || c === 'BUSY' || i >= (make.join ? 5 : 1)) throw e; await wait(250 + i * 250); } }
   keep(got.welcome.code, got.welcome.token); let ws: WebSocket = got.ws, tok = got.welcome.token, dead = false, timer: any = 0; const l: Link = buffered({ via: 'server', code: got.welcome.code, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => { dead = true; clearTimeout(timer); try { if (ws.readyState === 1) ws.send('{"t":"leave"}'); } catch {} setTimeout(() => ws.close(), 60); }, onmsg: () => {}, onstate: () => {} });
   const again = () => openWs({ t: 'join', v: PROTOCOL, base: 1, code: l.code, name, token: tok });
@@ -47,6 +47,16 @@ export async function serverLink(name: string, look: Look, make: { create?: Part
   const handover = async () => { for (let i = 0; i < 4 && !dead; i++) try { const n = await again(); const old = ws; attach(n.ws); old.onclose = null; old.close(); l.onmsg(n.welcome); return; } catch { await wait(600); } };
   const recover = async () => { clearTimeout(timer); l.onstate('retry'); let t0 = Date.now(), d = 300; while (!dead && Date.now() - t0 < 30000) { if (!visible()) { await wait(500); t0 = Date.now(); continue; } try { const n = await again(); attach(n.ws); l.onmsg(n.welcome); l.onstate('open'); return; } catch (e) { if ((e as LinkError).code === 'FULL') break; await wait(d); d = Math.min(d * 1.6, 3000); } } if (!dead) l.onstate('lost', 'NETWORK'); };
   attach(ws); queueMicrotask(() => l.onmsg(got.welcome)); return l;
+}
+
+/** who is online and which matches a stranger can walk into. Asked twice at once, because the host may run more than one copy of the server. */
+export async function peek(): Promise<{ players: number; open: OpenRoom[] } | null> {
+  if (FORCE_P2P) return null; const ask = async () => { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000), r = await fetch(WS_URL.replace(/^ws/, 'http'), { signal: c.signal, cache: 'no-store' }); clearTimeout(t); const j = await r.json(); return j.ok && j.v === PROTOCOL ? j : null; } catch { return null; } };
+  const by = new Map<string, any>(); for (const j of await Promise.all([ask(), ask()])) if (j) by.set(j.instance, j); if (!by.size) return null; const l = [...by.values()]; return { players: l.reduce((a, j) => a + j.players, 0), open: l.flatMap((j) => j.open ?? []) };
+}
+/** a match with whoever is there: a waiting match on any copy of the server first, else the server opens a new one */
+export async function quickLink(mode: PubMode, map: MapId, name: string, look: Look): Promise<Link> {
+  const o = (await peek())?.open.filter((x) => x.m === mode && x.f > 0).sort((a, b) => b.h - a.h || a.t - b.t)[0]; if (o) try { return await serverLink(name, look, { join: o.c }); } catch (e) { const c = (e as LinkError).code; if (c !== 'NOROOM' && c !== 'FULL') throw e; } return serverLink(name, look, { quick: { mode, map } });
 }
 
 // ---- peer rooms: the creator's browser is the authoritative host, friends connect over WebRTC ----
