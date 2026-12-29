@@ -1,5 +1,13 @@
 [
   {
+    "v": "0.8.1",
+    "items": [
+      "Fixed: buttons and picture could disappear on some Android phones",
+      "Night is brighter, and buttons are easy to see in the dark",
+      "Night vision really shows the ground now"
+    ]
+  },
+  {
     "v": "0.8.0",
     "items": [
       "Living air base in free flight: other jets taxi, take off and land",

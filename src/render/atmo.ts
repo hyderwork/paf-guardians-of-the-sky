@@ -109,7 +109,7 @@ export class Sky {
     // ambient from the table itself (average of a few directions)
     const buf = new Uint16Array(192 * 128 * 4); this.r.readRenderTargetPixels(this.rt, 0, 0, 192, 128, buf as any); const up = [0, 0, 0]; let w = 0; for (let v = 66; v < 128; v += 4) for (let u = 4; u < 192; u += 12) { const e = Math.pow((v / 128) * 2 - 1, 2) * 1.5708, k = Math.sin(e) * Math.cos(e) * ((v / 128) * 2 - 1); w += k; for (let c = 0; c < 3; c++) up[c] += THREE.DataUtils.fromHalfFloat(buf[(v * 192 + u) * 4 + c]) * k; }
     const s = Math.PI / w, warm = 1 + gloom * 0.4; A.uAmbUp.value.setRGB(up[0] * s * warm, up[1] * s * warm, up[2] * s); const gr = Math.max(0, L.y) * 0.17; A.uAmbDn.value.setRGB(up[0] * s * 0.16 + A.uSunCol.value.r * gr, up[1] * s * 0.15 + A.uSunCol.value.g * gr * 0.92, up[2] * s * 0.14 + A.uSunCol.value.b * gr * 0.8);
-    const lum = 0.3 * A.uSunCol.value.r * Math.max(0.12, L.y) + 0.59 * A.uSunCol.value.g * Math.max(0.12, L.y) + 0.33 * (A.uAmbUp.value.g + A.uAmbUp.value.r); this.exposure = 2.5 / Math.max(0.02, Math.pow(lum, 0.93)); if (this.isMoon) this.exposure = Math.min(this.exposure, 9);
+    const lum = 0.3 * A.uSunCol.value.r * Math.max(0.12, L.y) + 0.59 * A.uSunCol.value.g * Math.max(0.12, L.y) + 0.33 * (A.uAmbUp.value.g + A.uAmbUp.value.r); this.exposure = 2.5 / Math.max(0.02, Math.pow(lum, 0.93)); if (this.isMoon) this.exposure = Math.min(this.exposure, 15);
     this.light.color.copy(A.uSunCol.value); const m = Math.max(this.light.color.r, this.light.color.g, this.light.color.b, 1e-4); this.light.color.multiplyScalar(1 / m); this.light.intensity = m; this.bakeEnv();
   }
   private bakeEnv() {
