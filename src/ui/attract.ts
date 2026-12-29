@@ -7,9 +7,9 @@ import { lookOf } from '../../shared/garage';
 /** Live backdrop for the menus: the player's own jet cruising up the valley. */
 export class Attract {
   jet: JetParts; b = burner(); g = new THREE.Group(); t = 0; close = 0; tgt = 0; private z = 5200; on = false; private skin = -1; private hi = 3000; spin = 0; /** keeps the afterburner lit, to show its colour */ burn = false; /** keeps the camera on this side */ hold = false; private lit = 0;
-  constructor(private s: Stage, private tex: number, kind = 0) { this.jet = buildJet(0, tex, kind); this.b.mesh.position.copy(this.jet.nozzle); this.g.add(this.b.mesh); }
+  constructor(private s: Stage, private tex: number, kind = 0) { this.jet = buildJet(0, tex, kind); this.b.fit(this.jet); this.g.add(this.b.mesh); }
   show(v: boolean) { if (v === this.on) return; this.on = v; if (v) { this.s.near.add(this.jet.root); this.s.fx.add(this.g); this.s.pipe.cut(); } else { this.burn = this.hold = false; this.tgt = 0; this.jet.root.removeFromParent(); this.s.fx.remove(this.g); } }
-  setJet(k: number) { if (k === this.jet.kind) return; const r = this.jet.root; r.removeFromParent(); this.jet = buildJet(Math.max(0, this.skin), this.tex, k); if (this.on) this.s.near.add(this.jet.root); }
+  setJet(k: number) { if (k === this.jet.kind) return; const r = this.jet.root; r.removeFromParent(); this.jet = buildJet(Math.max(0, this.skin), this.tex, k); this.b.fit(this.jet); if (this.on) this.s.near.add(this.jet.root); }
   setSkin(i: number) { if (i !== this.skin) { this.skin = i; this.jet.setSkin(i); this.b.tint(lookOf(i).flame); } }
   /** turns the camera to a side worth seeing: 0 from behind, 3.14 from the front */
   face(a: number) { this.spin = a + 2.35 - Math.sin(this.t * 0.045) * 0.75; this.close = Math.max(this.close, 0.9); this.s.pipe.cut(); }

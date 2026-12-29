@@ -70,13 +70,13 @@ export class Ribbon {
 }
 
 /** Afterburner plume with shock diamonds. Attach at the nozzle, pointing +Z. */
-export function burner(flame = 0): { mesh: THREE.Group; set(ab: number, eng: number, t: number): void; tint(flame: number): void } {
+export function burner(flame = 0): { mesh: THREE.Group; set(ab: number, eng: number, t: number): void; tint(flame: number): void; /** puts the plume where the engines of a jet are */ fit(j: { nozzle: THREE.Vector3; twin: number; flame: number }): void } {
   const g = new THREE.Group(), u = { uA: { value: 0 }, uE: { value: 0 }, uT: { value: 0 }, c0: { value: new THREE.Vector3() }, c1: { value: new THREE.Vector3() }, c2: { value: new THREE.Vector3() } }, geo = new THREE.CylinderGeometry(1, 1, 1, 28, 40, true); geo.translate(0, 0.5, 0); geo.rotateX(Math.PI / 2);
   const mk = (r: number, len: number, core: number) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...u, uR: { value: r }, uL: { value: len }, uCore: { value: core } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
     vertexShader: 'uniform float uR,uL,uT,uA,uCore; varying float vZ,vF; void main(){ vZ=position.z; float w=1.-.55*vZ-.25*vZ*vZ; float d=1.+.16*(1.-uCore)*0.+.22*uCore*sin(vZ*34.)*(1.-vZ); vec3 p=vec3(position.xy*uR*w*d,position.z*uL*(.55+.45*uA)*(1.+.05*sin(uT*61.)+.03*sin(uT*97.))); vec4 v=modelViewMatrix*vec4(p,1.); vec3 ax=normalize(normalMatrix*vec3(0.,0.,1.)), vd=normalize(-v.xyz), vp=vd-ax*dot(vd,ax); vF=pow(abs(dot(normalize(normalMatrix*vec3(position.xy,0.)),vp/max(length(vp),.02))),1.8)*(.35+.65*smoothstep(0.,.35,length(vp))+.4*smoothstep(.5,0.,length(vp))*(1.-vZ)); gl_Position=projectionMatrix*v; }',
     fragmentShader: 'uniform float uA,uT,uCore,uE; uniform vec3 c0,c1,c2; varying float vZ,vF; void main(){ float dia=pow(.5+.5*sin(vZ*34.-1.2),3.)*(1.-vZ); vec3 a=mix(c0,c1,smoothstep(0.,.5,vZ)); vec3 c=mix(a,c2,uCore*(.3+dia*.75)); float f=vF*pow(max(0.,1.-vZ),1.55)*(.55+uCore*dia*1.6)*uA; gl_FragColor=vec4(c*f*.55,1.); }' })); m.frustumCulled = false; m.renderOrder = 6; g.add(m); }; mk(0.43, 7.2, 0); mk(0.27, 5.4, 1);
   const tint = (f: number) => (FLAMES[f] ?? FLAMES[0]).c.forEach((c, i) => [u.c0, u.c1, u.c2][i].value.fromArray(c)); tint(flame);
-  return { mesh: g, tint, set(ab, eng, t) { u.uA.value = ab; u.uE.value = eng; u.uT.value = t; g.visible = ab > 0.01; } };
+  return { mesh: g, tint, fit(j) { g.position.copy(j.nozzle); while (g.children.length > 2) g.remove(g.children[2]); const l = g.children.slice(); for (const m of l) { m.position.x = j.twin; m.scale.set(j.flame, j.flame, 1); if (j.twin) { const c = m.clone(); c.position.x = -j.twin; g.add(c); } } }, set(ab, eng, t) { u.uA.value = ab; u.uE.value = eng; u.uT.value = t; g.visible = ab > 0.01; } };
 }
 /** Condensation sheet over the wings at high G. */
 export function vapour(): { mesh: THREE.Mesh; set(k: number, t: number): void } {

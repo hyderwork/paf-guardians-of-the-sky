@@ -86,7 +86,7 @@ test('callsigns become something a voice can say', () => { for (const [a, b] of 
 test('a jet and its upgrades travel as one number', () => {
   for (let k = 0; k < JETS.length; k++) for (const lv of [[0, 0, 0, 0, 0], [5, 5, 5, 5, 5], [1, 2, 3, 4, 5]]) { const c = jetCode(k, lv); assert.equal(kindOf(c), k); assert.deepEqual(partsOf(c), lv); assert.equal(cleanJet(c), c); }
   assert.equal(jetOf(2), JETS[2]); const a = jetOf(jetCode(1, [5, 0, 0, 0, 0])); assert.ok(a.speed > JETS[1].speed && a.turn === JETS[1].turn && a.missiles === JETS[1].missiles); assert.ok(jetOf(jetCode(1, [0, 0, 0, 0, 5])).reload < JETS[1].reload);
-  for (const bad of [-1, 7, 1e9, NaN, 'x', null, undefined, {}, 8 * (LEVELS + 1) ** UPS.length]) assert.equal(cleanJet(bad), undefined, String(bad));
+  for (const bad of [-1, 1e9, NaN, 'x', null, undefined, {}, 8 * (LEVELS + 1) ** UPS.length]) assert.equal(cleanJet(bad), undefined, String(bad));
 });
 test('looks survive the trip and nonsense becomes a plain jet', () => {
   for (let i = 0; i < PAINTS.length; i++) for (let v = 0; v < VINYLS.length; v++) { const l = { paint: i, vinyl: v, tint: (i + v) % TINTS.length, flame: v % FLAMES.length, flag: (i * 17 + v) % (FLAGS.length + 1) }; assert.deepEqual(lookOf(lookCode(l)), l); }
@@ -155,4 +155,9 @@ test('messages: to the own side or to everybody, cleaned between strangers; no d
 });
 test('rough words are caught, ordinary ones are not', () => {
   for (const w of ['f u', 'class', 'Assassin', 'Shitta', 'Scunthorpe United', 'Harimau', 'Randy', 'Peacock', 'Gandalf', 'cocktail', 'grape', 'Nigeria', 'Pakistan zindabad', 'bohat acha khela', 'good game 5.0', 'mast']) assert.equal(mask(w), w); for (const w of ['fuuuck', 'F.U.C.K', 'chut1ya', 'chutiya', 'b1tch', 'madarchod', 'g@ndu']) assert.ok(mask(w).startsWith('*'), w); assert.ok(rude('xX_fuck_Xx') && rude('Chutiya99') && !rude('Shaheen-512') && !rude('Ali Haider'));
+});
+test('jets for sale: four are free, the others cost credits once, and a bought jet is never lost', () => {
+  assert.equal(JETS.length, 8); const free = JETS.flatMap((j, i) => (j.cost ? [] : [i])); assert.deepEqual(free, [0, 1, 2, 3]); const g = newGarage(); assert.deepEqual(g.owned, free); g.earned = 5000; g.owned.push(5); assert.equal(balance(g), 5000 - JETS[5].cost); assert.deepEqual(cleanGarage(JSON.parse(JSON.stringify(g))), g);
+  assert.deepEqual(cleanGarage({ owned: [99, 'x', 6], earned: 1 }).owned, [0, 1, 2, 3, 6]); assert.deepEqual(mergeGarage(newGarage(), g).owned, [0, 1, 2, 3, 5]); const old: any = JSON.parse(JSON.stringify(newGarage())); delete old.owned; old.jets.length = 4; const c = cleanGarage(old); assert.deepEqual(c.owned, free); assert.equal(c.jets.length, 8); assert.ok(JSON.stringify(g).length < 2500);
+  for (let k = 0; k < 8; k++) { assert.ok(FRAMES[k].rails.length >= JETS[k].missiles, JETS[k].id); assert.ok(existsSync(`public/ao/${k}.bin`)); }
 });

@@ -1,6 +1,6 @@
 # Guardians of the Sky
 
-An unofficial, fictional fighter-jet dogfight game that runs in the browser. Fly one of four jets over mountains, ice, desert or a coastal city, alone or against a friend who joins from a link.
+An unofficial, fictional fighter-jet dogfight game that runs in the browser. Fly one of eight jets over mountains, ice, desert or a coastal city, alone or against a friend who joins from a link.
 
 **Play in the browser:** https://www.guardianofsky.online/
 
@@ -20,7 +20,7 @@ It is not made by, endorsed by, or connected to any air force. Performance, weap
 
 - Solo dogfight against a computer pilot (four levels), free flight from a living air base (other jets taxi, take off and land; friends can join with a code), online 1v1, and team battles of 2 v 2, 3 v 3 or 4 v 4 with friends and computer pilots.
 - Private rooms with a six-character code, an invitation link and WhatsApp sharing.
-- Four aircraft shaped after the JF-17, F-16, J-10C and Mirage 5, each with its own handling, weapons and radar. Four liveries, a working cockpit and five cameras.
+- Eight aircraft shaped after the JF-17, F-16, J-10C, Mirage 5, Typhoon, Su-35, J-20 and F-22 (the last four are bought with credits earned in flight), each with its own handling, weapons and radar. Four liveries, a working cockpit and five cameras.
 - Four maps of 49 × 49 km that tile without edges: Karakoram Valley, Ice Wall, Red Dunes and Makran Coast with a port city. Volumetric clouds, five times of day and four kinds of weather.
 - Radio calls from a tower, a ground controller, other traffic and the cockpit warning voice, with subtitles.
 - Play online with strangers: 3 v 3 that starts at once, or 1 v 1 with the next real pilot. Or with friends by link, up to 4 v 4.

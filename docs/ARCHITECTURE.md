@@ -6,7 +6,7 @@ shared/   flight.ts   fixed 60 Hz flight model, used by client prediction and by
           room.ts     match rules at 30 Hz: cannon, missiles, flares, damage, score, respawn
           ai.ts       computer pilot, flies through the same inputs as a player
           host.ts     seats, tokens, ready/start, chat, limits; wraps a Room for any transport
-          maps.ts     the four maps;  jets.ts  the four aircraft and their numbers
+          maps.ts     the four maps;  jets.ts  the eight aircraft and their numbers (their place travels in three bits, so eight is the limit of this format)
           terrain.ts  heightmap decoder and sampler
 server/   game-server.ts  WebSocket rooms;  standalone.ts  long-lived process
 api/      ws.ts       the same server as a Vercel Function
