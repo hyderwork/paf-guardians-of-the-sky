@@ -33,7 +33,7 @@ export function buildBase(): { group: THREE.Group; setNight(k: number): void } {
   for (let i = 0; i < 4; i++) C.push(at(cyl(9, 9, 11, 28), 720 + (i % 2) * 24, 5.5, 560 + (i >> 1) * 24));
   const tw = std({ color: 0xb0512a, roughness: 0.8 }); add(merge([at(cyl(0.6, 1.4, 26, 6), 760, 13, -560), at(box(12, 5, 0.6), 760, 28, -560, 0.25)]), tw);
   // parked vehicles
-  for (let i = 0; i < 9; i++) { const x = 330 + h1(i * 7) * 150, z = -340 + i * 88; G.push(at(box(2.4, 1.6, 5.4), x, 1.3, z, 0, h1(i) * 3)); D.push(at(box(2.5, 0.6, 5), x, 0.5, z, 0, h1(i) * 3)); }
+  for (let i = 0; i < 9; i++) { const x = 522 + h1(i * 7) * 9, z = -345 + i * 47 + (i > 3 ? 40 : 0); /* along the edge: jets drive on the apron */ G.push(at(box(2.4, 1.6, 5.4), x, 1.3, z, 0, h1(i) * 3)); D.push(at(box(2.5, 0.6, 5), x, 0.5, z, 0, h1(i) * 3)); }
   add(merge(W), wall); add(merge(R), roof).material = Object.assign(roof, { side: THREE.DoubleSide }); wall.side = THREE.DoubleSide; add(merge(D), dark); add(merge(C), conc); green.side = THREE.DoubleSide; add(merge(G), green); add(merge(Lw), lit);
   add(merge([at(cyl(0.2, 0.2, 12, 6), 300, 6, -470), at(cyl(0.2, 0.2, 12, 6), 520, 6, 470)]), white); add(merge([at(new THREE.ConeGeometry(0.9, 4, 10), 38, 5, -1200, 0, 0, 1.4), at(new THREE.ConeGeometry(0.9, 4, 10), 38, 5, 1200, 0, 0, 1.4)]), red);
   // lights as points, sized so they stay visible from the air

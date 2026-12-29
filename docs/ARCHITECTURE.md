@@ -2,6 +2,7 @@
 
 ```
 shared/   flight.ts   fixed 60 Hz flight model, used by client prediction and by the server
+          traffic.ts  the living air base of free flight: other jets taxi, take off, fly a circuit and land by themselves; runs in the room, so everybody sees the same
           room.ts     match rules at 30 Hz: cannon, missiles, flares, damage, score, respawn
           ai.ts       computer pilot, flies through the same inputs as a player
           host.ts     seats, tokens, ready/start, chat, limits; wraps a Room for any transport

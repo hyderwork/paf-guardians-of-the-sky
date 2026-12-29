@@ -2,7 +2,7 @@ import type { Radio } from '../audio/radio';
 import type { GameEvent } from '../../shared/protocol';
 import { BASE } from '../../shared/terrain';
 
-export interface ChatState { me: number; free: boolean; live: boolean; runway: boolean; night: boolean; storm: boolean; morning: boolean; p: number[]; v: number[]; fwd: number[]; speed: number; agl: number; ground: boolean; dead: boolean; gear: number; hp: number; fuel: number; g: number; pull: boolean; /** the path meets the ground in a few seconds */ low: boolean; /** no control after a hit */ spin: boolean; lock: number; mis: number; flr: number; rl: number; oob: number; firing: boolean; onTarget: boolean; foe: { p: number[]; v: number[]; dead: boolean; name: string } | null; dt: number; team: boolean; /** a computer pilot on our side with an enemy close behind */ help: boolean }
+export interface ChatState { me: number; free: boolean; live: boolean; runway: boolean; /** parked on the apron at the start */ stand: boolean; /** other jets use the base */ traffic: boolean; night: boolean; storm: boolean; morning: boolean; p: number[]; v: number[]; fwd: number[]; speed: number; agl: number; ground: boolean; dead: boolean; gear: number; hp: number; fuel: number; g: number; pull: boolean; /** the path meets the ground in a few seconds */ low: boolean; /** no control after a hit */ spin: boolean; lock: number; mis: number; flr: number; rl: number; oob: number; firing: boolean; onTarget: boolean; foe: { p: number[]; v: number[]; dead: boolean; name: string } | null; dt: number; team: boolean; /** a computer pilot on our side with an enemy close behind */ help: boolean }
 /** what the radio needs to know about the sides */
 export interface Sides { ally(id: number): boolean; bot(id: number): boolean; mine: number; theirs: number; goal: number }
 const pick = <T>(...a: T[]): T => a[(Math.random() * a.length) | 0], near = (a: number) => Math.round(((a % 360) + 360) % 360 / 30) * 30 % 360;
@@ -29,13 +29,15 @@ export class Chatter {
         else if (S && S.ally(e.id)) { if (R.every('tdown', 14)) this.call('sn_tdownn', this.name(e.id), ['sn_tdown', 'sn_tdown2'], 2, 3); } else if (S && e.by && S.ally(e.by) && R.every('tkill', 12)) if (Math.random() < 0.5 && R.can('sn_tkilln', this.name(e.by))) R.say('sn_tkilln', 2, 3, 0, this.name(e.by)); else R.say(S.bot(e.by) ? pick('wm_kill', 'wm_kill2') : 'wm_kill3', 2, 2.5, -0.2);
         if (S && e.by) { const m = S.mine, t = S.theirs; if (m === S.goal - 1 && R.every('close', 999)) R.say('sn_close', 4, 5); else if (t === S.goal - 1 && R.every('danger', 999)) R.say('sn_danger', 4, 5); else if (m >= t + 3 && R.every('lead', 90)) R.say('sn_lead', 2, 5); else if (t >= m + 3 && R.every('behind', 90)) R.say('sn_behind', 2, 5); } break;
       case 'spawn': if (e.id === me) { this.burnt = this.bingo = false; this.was.hp = 100; if (this.was.live && R.every('back', 20)) R.say('me_back', 2, 3); } else if (!S && this.was.live && R.every('next', 25)) R.say('sn_next', 2, 6); break;
+      case 'tower': { // the tower and the other jets of the base; 1001 is Shikra One
+        const n = `tn_${e.id - 1000}`, say = { taxi: ['tf_taxi'], line: ['tf_line'], go: ['tf_go', 'tf_go2'], land: ['tf_land', 'tf_land2'], around: ['tf_around'] }[e.say], back = { taxi: 'tr_taxi', line: '', go: 'tr_go', land: 'tr_land', around: 'tr_around' }[e.say]; R.say([n, pick(...say)], 1, 5, -0.15); if (back && Math.random() < 0.6) R.say(back, 1, 10, 0.2); break; }
       case 'touch': if (e.id === me && this.flew) { this.flew = false; this.landing = false; R.say(e.vs < -4.5 || e.vs > 4.5 ? 'tw_hard' : 'tw_home', 3, 5); if (Math.random() < 0.6) R.say('me_home', 2, 12); } break;
     }
   }
   update(s: ChatState) {
     const R = this.r, W = this.was; if (!s.live) { W.live = false; return; }
     if (!W.live) { // the first moment of a flight
-      W.live = true; W.ground = s.ground; if (s.runway && s.ground) { if (s.free && Math.random() < 0.55) { R.say('ur_salam', 3, 6); R.say('ur_pilot', 3, 12); } R.say(s.free ? 'tw_clear' : 'tw_clear2', 3, 16); R.say('me_roll', 3, 22); if (s.storm) R.say('tw_wx', 2, 30); else if (s.night) R.say('tw_night', 2, 30); }
+      W.live = true; W.ground = s.ground; if (s.runway && s.ground) { if (s.free && Math.random() < 0.55) { R.say('ur_salam', 3, 6); R.say('ur_pilot', 3, 12); } if (s.stand) { R.say('tw_taxi', 3, 16); R.say('me_taxi', 3, 22); } else { R.say(s.free ? 'tw_clear' : 'tw_clear2', 3, 16); R.say('me_roll', 3, 22); } if (s.storm) R.say('tw_wx', 2, 30); else if (s.night) R.say('tw_night', 2, 30); }
       else if (!s.free) { if (s.morning && Math.random() < 0.5) R.say('sn_hello', 3, 5); if (s.team || !s.foe) R.say(s.team ? pick('sn_team', 'sn_team2') : pick('sn_vector', 'sn_vector2', 'sn_fight'), 3, 8); else this.call('sn_dueln', s.foe.name, ['sn_vector', 'sn_vector2', 'sn_fight'], 3, 8); R.say(s.team ? 'wm_go' : 'me_engage', 3, 14); } else R.say(s.night ? 'tw_night' : 'tw_airfree', 2, 6);
     }
     if (s.dead) return; const dist = Math.hypot(s.p[0] - BASE.x, s.p[2] - BASE.z);
@@ -57,6 +59,6 @@ export class Chatter {
       if ((this.pic -= s.dt) < 0) { this.pic = 17 + Math.random() * 9; if (L > 1700) { const b = near((Math.atan2(d[0], -d[2]) * 180) / Math.PI), k = Math.round(L / 1000), rg = k > 12 ? 15 : Math.max(1, Math.min(10, k)); R.say(['sn_bandit', `sn_b${b}`, `sn_r${rg}`, d[1] > 1100 ? 'sn_high' : d[1] < -1100 ? 'sn_below' : look > 0.55 ? 'sn_hot' : look < -0.55 ? 'sn_cold' : 'sn_flank'], 2, 2.5); } }
     }
     // other people on the frequency
-    if (s.free && (this.amb -= s.dt) < 0) { this.amb = 24 + Math.random() * 22; if (!this.order.length) this.order = [1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5); const k = this.order.pop()!; R.say(`ot_${k}`, 1, 3, -0.25); R.say(`ot_${k}r`, 1, 12, 0); }
+    if (s.free && (this.amb -= s.dt) < 0) { this.amb = (24 + Math.random() * 22) * (s.traffic ? 3 : 1); if (!this.order.length) this.order = [1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5); const k = this.order.pop()!; R.say(`ot_${k}`, 1, 3, -0.25); R.say(`ot_${k}r`, 1, 12, 0); }
   }
 }

@@ -17,7 +17,8 @@ export class RoomHost {
   /** the ground must be the one everybody chose before a match can begin */
   private async ground() { const m = this.room.settings.map; if (this.room.terrain.map === m || !this.load) return; try { const T = await this.load(m); if (this.room.settings.map === m) { this.room.terrain = T; this.room.dirty = true; this.maybeStart(); } } catch (e) { console.error('map', m, e); } }
   private look(p: Player, jet: unknown, skin: unknown) { const j = cleanJet(jet), k = cleanLook(skin); if (j !== undefined) p.jet = j; if (k !== undefined) p.skin = k; this.room.dirty = true; }
-  join(conn: Conn, name: unknown, tok?: unknown, jet?: unknown, skin?: unknown): Seat | string {
+  join(conn: Conn, name: unknown, tok?: unknown, jet?: unknown, skin?: unknown, base = true): Seat | string {
+    if (!base && this.room.settings.mode === 'free') return 'OLD'; // versions before 0.8 do not know the air base
     if (typeof tok === 'string') { const s = this.seats.find((x) => x.token === tok); if (s) { const old = s.conn; s.conn = conn; s.p.on = true; s.p.gone = 0; s.msgs = 0; s.last = Date.now(); this.room.dirty = true; if (old !== conn) old.close(); this.welcome(s); return s; } }
     if (this.room.humans().length >= this.room.max && this.room.phase === 'lobby') { const g = this.seats.find((x) => !x.p.on && !x.p.host); if (g) this.kickSeat(g, false); } // a pilot who vanished from the lobby frees the slot
     const p = this.room.addPlayer(cleanName(name)); if (!p) return 'FULL'; this.look(p, jet, skin); if ((this.room.settings.mode === 'free' && this.room.phase === 'live') || (this.room.teams && (this.room.phase === 'live' || this.room.phase === 'count'))) this.room.spawn(p, this.room.phase === 'count');

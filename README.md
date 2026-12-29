@@ -18,7 +18,7 @@ It is not made by, endorsed by, or connected to any air force. Performance, weap
 
 ## What is in this build
 
-- Solo dogfight against a computer pilot (four levels), free flight with take-off and landing, online 1v1, and team battles of 2 v 2, 3 v 3 or 4 v 4 with friends and computer pilots.
+- Solo dogfight against a computer pilot (four levels), free flight from a living air base (other jets taxi, take off and land; friends can join with a code), online 1v1, and team battles of 2 v 2, 3 v 3 or 4 v 4 with friends and computer pilots.
 - Private rooms with a six-character code, an invitation link and WhatsApp sharing.
 - Four aircraft shaped after the JF-17, F-16, J-10C and Mirage 5, each with its own handling, weapons and radar. Four liveries, a working cockpit and five cameras.
 - Four maps of 49 × 49 km that tile without edges: Karakoram Valley, Ice Wall, Red Dunes and Makran Coast with a port city. Volumetric clouds, five times of day and four kinds of weather.

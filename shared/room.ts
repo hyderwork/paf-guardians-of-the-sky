@@ -5,6 +5,7 @@ import { Q4, V3, add, clamp, cross, dot, len, mad, mul, norm, qheading, rot, sub
 import { GameEvent, Phase, PlayerInfo, RoomInfo, Settings, Snap, TICK, cleanSettings } from './protocol.js';
 import { BASE, Terrain } from './terrain.js';
 import { JETS, jetOf, kindOf } from './jets.js';
+import { FIELD, Traffic, guestStand } from './traffic.js';
 
 /** seconds a full reload keeps the missiles offline */
 export const reloadTime = (mis: number, flares: number, jet = 0) => { const J = jetOf(jet); return (2 + 1.25 * Math.min(4, J.missiles - mis) + (flares < J.flares ? 1 : 0)) * J.reload; };
@@ -30,6 +31,7 @@ const r1 = (v: V3, k = 10) => v.map((x) => Math.round(x * k) / k);
 
 export class Room {
   players: Player[] = []; phase: Phase = 'lobby'; k = 0; left = 0; events: GameEvent[] = []; settings: Settings; dirty = true;
+  /** other jets at the air base, in free flight only */ traffic: Traffic | null = null;
   missiles: Missile[] = []; bullets: Bullet[] = []; flares: Flare[] = []; private nid = 1; private pid = 1; max = 2; scores: [number, number] = [0, 0];
   constructor(public code: string, public terrain: Terrain, s: Partial<Settings> = {}) { this.settings = cleanSettings(s); this.refit(); }
   get teams() { return this.settings.mode === 'team'; }
@@ -58,7 +60,7 @@ export class Room {
   private addBot(team: number) { const used = this.players.map((p) => p.name), free = AI_NAMES.filter((n) => !used.includes(n + ' (AI)')); return this.addPlayer(free[Math.floor(Math.random() * free.length)] + ' (AI)', true, team); }
   canStart() { const o = this.humans(); return o.length > 0 && o.every((p) => p.host || p.ready || !p.on) && (this.settings.fill || (this.humans(1).length > 0 && this.humans(2).length > 0)); }
 
-  info(): RoomInfo { return { code: this.code, phase: this.phase, settings: this.settings, max: this.max, scores: [...this.scores], players: this.players.map(({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping }) => ({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping })) }; }
+  info(): RoomInfo { return { code: this.code, phase: this.phase, settings: this.settings, max: this.max, scores: [...this.scores], players: this.players.map(({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping }) => ({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping })), ...(this.traffic ? { traffic: this.traffic.info() } : {}) }; }
   get(id: number) { return this.players.find((p) => p.id === id); }
 
   addPlayer(name: string, bot = false, team = 0): Player | null {
@@ -87,7 +89,7 @@ export class Room {
     if (this.phase !== 'lobby' && this.phase !== 'end') return;
     if (this.teams) { if (!this.canStart()) return; this.fill(); } this.scores = [0, 0];
     for (const p of this.players) { p.k = p.d = p.dmg = p.as = 0; if (p.bot && this.settings.foe < 0) p.jet = Math.floor(Math.random() * JETS.length); p.ready = p.bot; this.spawn(p, true); }
-    this.missiles = []; this.bullets = []; this.flares = [];
+    this.missiles = []; this.bullets = []; this.flares = []; this.traffic = this.settings.mode === 'free' && this.settings.traffic > 0 ? new Traffic(this.terrain, this.settings.traffic, 1001) : null;
     this.left = this.settings.mode === 'free' ? 0 : 4; this.setPhase(this.settings.mode === 'free' ? 'live' : 'count');
   }
   toLobby() { for (const q of this.players) { q.plane = null; q.ready = q.bot; } if (this.teams) this.players = this.players.filter((p) => !p.bot); this.setPhase('lobby'); }
@@ -101,7 +103,9 @@ export class Room {
     if (this.teams) { this.teamSpawn(p, opening); return; }
     const i = Math.max(0, this.players.indexOf(p)), foe = this.players.find((q) => q !== p && q.plane && !q.plane.dead);
     let pos: V3, q: Q4, sp = 210;
-    if (this.settings.start === 'runway' && (opening || this.settings.mode === 'free')) {
+    if (this.settings.start === 'stand' && this.settings.mode === 'free') { // the first free place on the apron
+      let n = 0; while (n < FIELD.guests.length - 1 && this.players.some((o) => o !== p && o.plane && !o.plane.dead && Math.hypot(o.plane.p[0] - FIELD.standX, o.plane.p[2] - FIELD.guests[n]) < 30)) n++; pos = guestStand(n); q = qheading(270); sp = 0;
+    } else if (this.settings.start === 'runway' && (opening || this.settings.mode === 'free')) {
       pos = [BASE.x + (i % 2 ? 11 : -11), BASE.alt + 1.92, BASE.z + BASE.half - 120 + Math.floor(i / 2) * 40]; q = qheading(0); sp = 0;
     } else if (opening || !foe) {
       const side = i % 2 ? -1 : 1; pos = [600 + (i >> 1) * 80, 3300, side * 2300]; q = qheading(side > 0 ? 0 : 180);
@@ -158,9 +162,16 @@ export class Room {
       if (p.bot_) this.act(p, { ...p.last });
       this.combat(p);
     }
-    this.collide(); this.move(false);
+    this.collide(); this.move(false); if (this.traffic) this.base(this.traffic);
   }
 
+  /** the jets of the air base, and what happens when somebody runs into one */
+  private base(T: Traffic) {
+    T.tick(TICK, this.players.filter((p) => p.plane && !p.plane.dead).map((p) => ({ p: p.plane!.p, v: p.plane!.v, ground: p.plane!.ground }))); for (const [say, id] of T.calls) this.events.push({ e: 'tower', say, id }); T.calls = [];
+    for (const p of this.players) { const s = p.plane; if (!s || s.dead || p.bumpT > this.k) continue; for (const j of T.jets) { const q = j.plane; if (q.dead || Math.abs(q.p[0] - s.p[0]) > 60 || Math.abs(q.p[2] - s.p[2]) > 60) continue; const d = sub(s.p, q.p), D = len(d), rv = len(sub(s.v, q.v)); if (D > RULES.touch) continue;
+      if (s.ground && q.ground && rv < 14) { const n: V3 = [d[0] / (D || 1), 0, d[2] / (D || 1)]; s.v = mul(n, 1.5); s.p = mad(s.p, n, 0.6); if (rv > 1.5) { p.bumpT = this.k + 45; s.hp -= 4 + rv; this.events.push({ e: 'bump', a: p.id, b: j.id, p: r1(mad(q.p, d, 0.5)), v: Math.round(rv) }); if (s.hp <= 0) this.down(p, 'ram'); } }
+      else { p.bumpT = this.k + 45; this.events.push({ e: 'bump', a: p.id, b: j.id, p: r1(s.p), v: Math.round(rv) }, { e: 'down', id: j.id, by: 0, how: 'ram', p: r1(q.p) }); T.wreck(j.id); this.down(p, 'ram'); } break; } }
+  }
   /** Aircraft that touch: a scrape costs armour and control for a moment, a real collision destroys both. */
   private collide() {
     const L = this.players; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
@@ -286,7 +297,7 @@ export class Room {
         const th = (this.players.some((q) => q !== p && q.lockTo === p.id && q.lock > 0.05) ? 1 : 0) | (this.players.some((q) => q !== p && q.lockTo === p.id && q.lock >= 1) ? 2 : 0) | (this.missiles.some((m) => m.to === p.id && !m.lost) ? 4 : 0);
         return [p.id, p.ack, p.ammo, p.mis, p.flares, p.lockTo, Math.round(p.lock * 100) / 100, th, Math.max(0, Math.round(p.respawn * 10) / 10), Math.round(p.oob * 10) / 10, Math.round(p.misT * 100) / 100, Math.round(p.flrT * 100) / 100, p.rl > 0 ? Math.max(0.01, Math.round((1 - p.rl / p.rlMax) * 100) / 100) : 0, Math.round(p.out * 100) / 100, ...packPlane(p.plane!)];
       }),
-      m: this.missiles.map((m) => [m.id, m.by, m.lost ? 0 : m.to, ...r1(m.p), ...r1(m.v)]), f: this.flares.map((f) => [f.id, ...r1(f.p), f.by]),
+      m: this.missiles.map((m) => [m.id, m.by, m.lost ? 0 : m.to, ...r1(m.p), ...r1(m.v)]), f: this.flares.map((f) => [f.id, ...r1(f.p), f.by]), ...(this.traffic && (this.k % 2 === 0 || this.humans().length < 2) ? { b: this.traffic.rows() } : {}),
     };
   }
 }

@@ -12,14 +12,14 @@ export interface Settings {
   mode: RoomMode; minutes: number; score: number;
   time: number; // hour of day
   weather: 'clear' | 'scattered' | 'overcast' | 'storm';
-  start: 'air' | 'runway'; bot: 0 | 1 | 2 | 3; regen: boolean; map: MapId;
+  start: 'air' | 'runway' | 'stand' /* parked on the apron */; traffic: number /* other jets at the base in free flight */; bot: 0 | 1 | 2 | 3; regen: boolean; map: MapId;
   foe: number; // jet of the computer pilot, -1 = surprise
   size: number; // pilots on each side in a team match
   fill: boolean; // computer pilots take the empty seats of a team match
   equal: boolean; // jets fly as they left the factory, upgrades do not count
   vc: 'team' | 'all'; // who hears you during a team match
 }
-export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false, map: 'valley', foe: -1, size: 2, fill: true, equal: false, vc: 'team' };
+export const DEFAULTS: Settings = { mode: 'duel', minutes: 8, score: 5, time: 16.6, weather: 'scattered', start: 'air', bot: 1, regen: false, map: 'valley', foe: -1, size: 2, fill: true, equal: false, vc: 'team', traffic: 5 };
 
 export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   const s = { ...base }; if (!x || typeof x !== 'object') return s;
@@ -28,10 +28,10 @@ export function cleanSettings(x: any, base: Settings = DEFAULTS): Settings {
   s.minutes = Math.round(num(x.minutes, 2, 20, s.minutes)); s.score = Math.round(num(x.score, 1, 60, s.score));
   s.time = num(x.time, 0, 24, s.time); s.bot = Math.round(num(x.bot, 0, 3, s.bot)) as Settings['bot'];
   if (['clear', 'scattered', 'overcast', 'storm'].includes(x.weather)) s.weather = x.weather;
-  if (x.start === 'air' || x.start === 'runway') s.start = x.start;
+  if (x.start === 'air' || x.start === 'runway' || x.start === 'stand') s.start = x.start;
   if (typeof x.regen === 'boolean') s.regen = x.regen;
   if (isMap(x.map)) s.map = x.map; s.foe = Math.round(num(x.foe, -1, JETS.length - 1, s.foe));
-  s.size = Math.round(num(x.size, 2, 4, s.size)); if (typeof x.fill === 'boolean') s.fill = x.fill; if (typeof x.equal === 'boolean') s.equal = x.equal; if (x.vc === 'team' || x.vc === 'all') s.vc = x.vc; if (s.mode === 'team') s.start = 'air';
+  s.size = Math.round(num(x.size, 2, 4, s.size)); if (typeof x.fill === 'boolean') s.fill = x.fill; if (typeof x.equal === 'boolean') s.equal = x.equal; if (x.vc === 'team' || x.vc === 'all') s.vc = x.vc; s.traffic = Math.round(num(x.traffic, 0, 6, s.traffic)); if (s.start === 'stand' && s.mode !== 'free') s.start = 'runway'; if (s.mode === 'team') s.start = 'air';
   return s;
 }
 export const cleanName = (x: any): string => {
@@ -41,7 +41,7 @@ export const cleanName = (x: any): string => {
 
 export interface PlayerInfo { id: number; name: string; ready: boolean; host: boolean; bot: boolean; on: boolean; skin: number; jet: number; k: number; d: number; dmg: number; as: number /* assists */; team: number; ping: number }
 export type Phase = 'lobby' | 'count' | 'live' | 'end';
-export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number; scores: [number, number] /* team 1, team 2 */ }
+export interface RoomInfo { code: string; phase: Phase; settings: Settings; players: PlayerInfo[]; max: number; scores: [number, number] /* team 1, team 2 */; /** the computer-flown jets of the air base */ traffic?: { id: number; name: string; jet: number; skin: number }[] }
 
 /** plane slot in a snapshot: [playerId, ackSeq, ammo, missiles, flares, lockTarget, lock 0..1, threat bits, respawn s, oob s, next missile 0..1, next flare 0..1, full reload 0..1 (0 = not reloading), seconds without control, ...packPlane] */
 export const HEAD = 14;
@@ -49,6 +49,7 @@ export interface Snap {
   t: 's'; k: number /* tick */; l: number /* seconds left */; p: number[][];
   m: number[][]; // missiles: id, owner, target, x y z, vx vy vz
   f: number[][]; // flares: id, x y z, owner
+  b?: number[][]; // air base traffic, see unpackRow in traffic.ts
 }
 export type GameEvent =
   | { e: 'fire'; id: number; p: number[]; d: number[]; n: number }
@@ -62,4 +63,5 @@ export type GameEvent =
   | { e: 'spawn'; id: number }
   | { e: 'touch'; id: number; vs: number }
   | { e: 'phase'; phase: Phase; win?: number }
+  | { e: 'tower'; say: 'line' | 'go' | 'land' | 'around' | 'taxi'; id: number }
   | { e: 'chat'; id: number; msg: string };

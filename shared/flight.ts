@@ -103,7 +103,8 @@ export function step(s: Plane, inp: Input, terrain: Terrain, turb = 0): Impact {
   s.fuel = Math.max(0, s.fuel - dt * run * (0.12 + 0.75 * s.eng + 1.5 * s.ab));
 
   // air data
-  const V = len(s.v), rho = airDensity(s.p[1]), qd = 0.5 * rho * V * V, vb = unrot(s.q, s.v);
+  const V = len(s.v); if (s.ground && V < 0.5 && s.thr < 0.02 && Math.abs(s.p[0] - 380) < 150 && Math.abs(s.p[2] - 60) < 430) s.fuel = Math.min(SPEC.fuel, s.fuel + 45 * dt); // parked on the apron: the fuel truck
+  const rho = airDensity(s.p[1]), qd = 0.5 * rho * V * V, vb = unrot(s.q, s.v);
   const fwd = Math.max(1, -vb[2]), alpha = V > 5 ? Math.atan2(-vb[1], fwd) : 0, beta = V > 5 ? Math.atan2(vb[0], fwd) : 0;
   s.mach = V / soundSpeed(s.p[1]); s.aoa = alpha; s.beta = beta;
   if (inp.m >= 4) { if (!s.ground) { direct(s, inp, V); return contact(s, terrain, len(s.v), 0, 0, 0, false); } if (inp.m === 4) { sy2 = sr; sp = V > 74 ? 0.55 : 0; sr = 0; } }

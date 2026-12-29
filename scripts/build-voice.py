@@ -77,6 +77,14 @@ L = {
 'sn_team': ('gci', "Thunder flight, Sentinel. Multiple bandits ahead. Stay together. You are cleared to engage."), 'sn_team2': ('gci', "All fighters, Sentinel. Enemy flight is hot. Pick your targets."),
 'sn_tdown': ('gci', "Friendly aircraft down. We lost one."), 'sn_tdown2': ('gci', "One of ours is down. Good parachute."), 'sn_lead': ('gci', "Your team is in the lead. Keep the pressure on."), 'sn_behind': ('gci', "They are pulling ahead. Regroup and hit them back."), 'sn_close': ('gci', "One more kill wins it. One more."), 'sn_danger': ('gci', "Careful. They need one more kill."), 'sn_twin': ('gci', "Knock it off, knock it off. The sky is ours. Great teamwork, everyone."),
 'wm_kill': ('viper', "Splash one! Got him!"), 'wm_kill2': ('eagle', "Bandit down! That one is mine!"), 'wm_kill3': ('viper', "Good kill for the team!"), 'wm_help': ('viper', "Bandit on my tail! I need some help here!"), 'wm_help2': ('eagle', "I can't shake him! Somebody get him off me!"), 'wm_go': ('eagle', "Eagle Four, on your wing. Let's go."), 'me_help': ('pilot', "I'm coming. Hold on."),
+# --- the living air base: driving on the ground, and the tower talking to the other jets (a name and a phrase, joined when played)
+'tw_taxi': ('tower', "Thunder One, Falcon Tower. Taxi to the runway via Alpha. Follow the green lights."), 'me_taxi': ('pilot', "Taxi via Alpha, Thunder One."),
+'tw_hold': ('tower', "Thunder One, hold short of the runway. Traffic is landing."), 'tw_lineup': ('tower', "Thunder One, the runway is clear. Line up. You are cleared for take-off."),
+'tw_apron': ('tower', "Thunder One, follow the green lights to your parking."), 'tw_parked': ('tower', "Thunder One, welcome to the apron. The fuel truck is on its way."),
+'tw_slow': ('tower', "Thunder One, slow down on the taxiway, please."), 'tw_busy': ('tower', "Thunder One, Tower. Careful, the runway is occupied."),
+**{f'tn_{i+1}': ('tower', n+',') for i, n in enumerate(('Shikra One','Uqaab Two','Baaz Three','Shahbaz Four','Cheetah Five','Aandhi Six'))},
+'tf_taxi': ('tower', "taxi to the runway via Alpha."), 'tf_line': ('tower', "line up and wait."), 'tf_go': ('tower', "cleared for take-off."), 'tf_go2': ('tower', "wind is calm. Cleared for take-off. Safe flight."), 'tf_land': ('tower', "cleared to land."), 'tf_land2': ('tower', "you are number one. Cleared to land."), 'tf_around': ('tower', "go around. The runway is not clear."),
+'tr_go': ('viper', "Cleared for take-off. Rolling."), 'tr_land': ('eagle', "Cleared to land. Gear down."), 'tr_around': ('viper', "Going around."), 'tr_taxi': ('eagle', "Copy, taxi via Alpha."),
 # --- other traffic on the frequency
 'ot_1': ('viper', "Falcon Tower, Viper Two, ten miles south, request straight in."), 'ot_1r': ('tower', "Viper Two, Tower, continue. Number one."),
 'ot_2': ('eagle', "Tower, Eagle Four, fuel is a bit low, coming home."), 'ot_2r': ('tower', "Eagle Four, Tower, runway is clear. Straight in approved."),

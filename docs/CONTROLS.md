@@ -59,6 +59,29 @@ All keys can be changed in Settings.
 
 Simulator flight models: Beginner levels the wings and pulls up near terrain. Arcade is the default. Realistic loses more speed in turns. Expert removes the stall protection.
 
+## Phone buttons
+
+| Button | What it does |
+|---|---|
+| MENU, CAM, FULL, SCORE | Pause, camera, full screen, table (hold) |
+| MORE | Opens MAP, RADAR (range), NIGHT (night vision), GEAR, FLAPS and, in a room, CHAT |
+| EJECT | Hold for one second |
+| TARGET | Next target |
+| MIC | Voice chat on and off |
+
+Settings, "Buttons on the screen" has the sizes Small, Normal and Large.
+
+## On the ground
+
+| Action | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Taxi speed, 0 to 90 km/h, holds itself | W and S | D-pad up and down | Slider |
+| Steer | A and D | Left stick | Stick |
+| Stop | Ctrl | Left trigger | Slider at STOP |
+| Take-off run | Shift | Right trigger | Slider at GO |
+
+This is for Standard and Tilt. In Advanced and Simulator the throttle, the brake and the rudder work directly. In free flight green lights show the way, and the last kilometres before the runway bring short landing advice.
+
 ## Voice chat
 
 Turn it on in the room or in the pause menu and allow the microphone. In the air:
