@@ -1,5 +1,13 @@
 [
   {
+    "v": "0.8.3",
+    "items": [
+      "Clean sound in a fight: no more crackle, static and chopped noises",
+      "Radio voices are clear, and guns step back while somebody speaks",
+      "Softer warning tones, and no more stutter from a damaged jet"
+    ]
+  },
+  {
     "v": "0.8.2",
     "items": [
       "Fixed: touch buttons could stop the picture on some Android phones"

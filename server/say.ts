@@ -21,10 +21,10 @@ function pole(x: Float64Array, hp: boolean, f: number) { const k = Math.tan((Mat
 const cut = (x: Float64Array, hp: boolean, f: number, order: 2 | 3) => { if (order === 3) { pole(x, hp, f); biquad(x, hp, f, 1); } else biquad(x, hp, f, Math.SQRT1_2); };
 function radio(a: Float32Array, who: Who): Int16Array {
   let i0 = 0, i1 = a.length - 1; while (i0 < i1 && Math.abs(a[i0]) < 0.012) i0++; while (i1 > i0 && Math.abs(a[i1]) < 0.012) i1--; const x = Float64Array.from(a.subarray(Math.max(0, i0 - 360), Math.min(a.length, i1 + 900)));
-  cut(x, true, 330, 3); cut(x, false, 2950, 3); const n = Math.round(0.03 * SR), e = new Float64Array(x.length + 1); for (let i = 0; i < x.length; i++) e[i + 1] = e[i] + x[i] * x[i]; const g = who === 'pilot' ? 3.4 : 2.8;
+  cut(x, true, 250, 2); cut(x, false, 4600, 2); const n = Math.round(0.03 * SR), e = new Float64Array(x.length + 1); for (let i = 0; i < x.length; i++) e[i + 1] = e[i] + x[i] * x[i]; const g = 1.15;
   for (let i = 0; i < x.length; i++) { const l = Math.max(0, i - (n >> 1)), r = Math.min(x.length, i + (n >> 1)), m = Math.sqrt((e[r] - e[l]) / n + 1e-7); x[i] = Math.tanh(x[i] * Math.min(9, 0.2 / Math.max(m, 0.012)) ** 0.72 * g); }
-  cut(x, true, 280, 2); cut(x, false, 3400, 3); let top = 1e-6; for (const v of x) top = Math.max(top, Math.abs(v)); const h = new Float64Array(x.length); for (let i = 0; i < h.length; i++) h[i] = Math.random() * 2 - 1; cut(h, true, 600, 2); cut(h, false, 3200, 2); const hiss = who === 'pilot' ? 0.03 : 0.022;
-  const N = Math.floor((x.length * OUT) / SR), o = new Int16Array(N), F = 0.006 * OUT; for (let i = 0; i < N; i++) { const p = (i * SR) / OUT, j = Math.floor(p), u = p - j, at = (y: Float64Array) => y[j] * (1 - u) + (y[j + 1] ?? 0) * u; o[i] = Math.round((at(x) / top + at(h) * hiss) * 0.86 * Math.min(1, i / F, (N - 1 - i) / F) * 32767); } return o;
+  cut(x, false, 5200, 2); let top = 1e-6; for (const v of x) top = Math.max(top, Math.abs(v));
+  const N = Math.floor((x.length * OUT) / SR), o = new Int16Array(N), F = 0.006 * OUT; for (let i = 0; i < N; i++) { const p = (i * SR) / OUT, j = Math.floor(p), u = p - j, at = (y: Float64Array) => y[j] * (1 - u) + (y[j + 1] ?? 0) * u; o[i] = Math.round((at(x) / top) * 0.86 * Math.min(1, i / F, (N - 1 - i) / F) * 32767); } return o;
 }
 function wav(d: Int16Array): Buffer { const b = Buffer.alloc(44 + d.length * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + d.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(OUT, 24); b.writeUInt32LE(OUT * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(d.length * 2, 40); Buffer.from(d.buffer, d.byteOffset, d.byteLength).copy(b, 44); return b; }
 

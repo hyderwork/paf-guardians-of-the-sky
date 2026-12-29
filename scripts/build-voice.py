@@ -102,8 +102,8 @@ def filt(a, kind, f, o=2): return sosfilt(butter(o, f, kind, fs=SR, output='sos'
 def level(a, win=.03, tgt=.2, mx=9):  # fast levelling, the way a radio squashes speech
     n = int(win*SR); e = np.sqrt(np.convolve(a*a, np.ones(n)/n, 'same')+1e-7); return a*np.minimum(mx, tgt/np.maximum(e, .012))**.72
 def radio(a, who):
-    if who == 'betty': a = level(filt(filt(a,'highpass',190),'lowpass',5600), tgt=.17); a = np.tanh(a*2.1); return a/np.abs(a).max()*.86
-    a = filt(filt(a,'highpass',330,3),'lowpass',2950,3); a = level(a); a = np.tanh(a*(3.4 if 'pilot' in who else 2.8)); a = filt(filt(a,'highpass',280),'lowpass',3400,3); hiss = filt(R.standard_normal(len(a)),'bandpass',[600,3200])*(.016 if 'pilot' not in who else .022); a = a/np.abs(a).max()+hiss; return a/np.abs(a).max()*.88
+    if who == 'betty': a = level(filt(filt(a,'highpass',160),'lowpass',7000), tgt=.17); a = np.tanh(a*1.1); return a/np.abs(a).max()*.86
+    a = filt(filt(a,'highpass',250),'lowpass',4600); a = level(a); a = np.tanh(a*1.15); a = filt(a,'lowpass',5200); return a/np.abs(a).max()*.88
 def trim(a, th=.012):
     i = np.where(np.abs(a) > th)[0]; return a[max(0,i[0]-int(.02*SR)):i[-1]+int(.05*SR)]
 def save(n, a, br=48):
@@ -111,7 +111,7 @@ def save(n, a, br=48):
 t = lambda s: np.arange(int(s*SR))/SR
 def click(): x = t(.05); return np.concatenate([R.standard_normal(60)*np.exp(-np.arange(60)/14.)*.9, np.sin(2*np.pi*1500*x)*np.exp(-x/.006)*.3])
 if not only or 'rk' in only:
-    c = click(); h = filt(R.standard_normal(int(.09*SR)),'bandpass',[700,3000])*.25*np.linspace(1,.3,int(.09*SR)); save('rk_on', np.concatenate([c, h])*.7); q = filt(R.standard_normal(int(.16*SR)),'bandpass',[600,3100]); q = q/np.abs(q).max()*.55*np.concatenate([np.ones(int(.12*SR)), np.linspace(1,0,int(.16*SR)-int(.12*SR))]); save('rk_off', np.concatenate([q, click()*.6]))
+    c = click(); h = filt(R.standard_normal(int(.09*SR)),'bandpass',[700,3000])*.25*np.linspace(1,.3,int(.09*SR)); save('rk_on', filt(np.concatenate([c, h]),'lowpass',2600)*.4); q = filt(R.standard_normal(int(.16*SR)),'bandpass',[600,3100]); q = q/np.abs(q).max()*.55*np.concatenate([np.ones(int(.12*SR)), np.linspace(1,0,int(.16*SR)-int(.12*SR))]); save('rk_off', filt(np.concatenate([q[-int(.07*SR):]*.6, click()*.4]),'lowpass',2600)*.6)
 import re
 def parts(n, say):  # a call with names in it, cut where the names go: '@me,' and '@who.' are spoken by server/say.ts, the comma or full stop tells how the name is said
     o = []; k = 0; bits = re.split(r'(Thunder One|थंडर वन|\{who\})', say)
