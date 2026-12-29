@@ -6,16 +6,8 @@ if (!ws) { log('no page'); process.exit(1); } await new Promise((r) => ws.on('op
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.id) { wants.get(m.id)?.(m); wants.delete(m.id); } else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) log('console', m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300)); });
 const send = (method, params = {}) => new Promise((r) => { wants.set(++id, r); ws.send(JSON.stringify({ id, method, params })); }), js = async (e) => (await Promise.race([send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }), wait(30)]))?.result?.result?.value;
 const FIX = [["if(abs(l.y)>.05){ float t=-o.y/l.y; if(t>0.&&t<900.){", "{ float t=abs(l.y)>.05?-o.y/l.y:-1.; if(t>0.&&t<900.){"], ["textureLod(uSil,q,clamp(log2(1.+t*.16),0.,6.))", "textureLod(uSil,clamp(q,0.,1.),clamp(log2(1.+max(t,0.)*.16),0.,6.))"], ["if(abs(l.y)<.03) continue; float t=-o.y/l.y;", "float t=abs(l.y)<.03?-1.:-o.y/l.y;"], ["textureLod(uSil,q,clamp(log2(1.+t*.09),0.,5.))", "textureLod(uSil,clamp(q,0.,1.),clamp(log2(1.+max(t,0.)*.09),0.,5.))"]];
-const hook = `(()=>{const V=${JSON.stringify(V)};const o=WebGL2RenderingContext.prototype.shaderSource;WebGL2RenderingContext.prototype.shaderSource=function(s,t){const a=t;
- if(V==='nolite') t=t.replace(/#define LITE 1/,'');
- if(V==='oldfx') t=t.replace(/float h\\(vec2 p\\)\\{ vec3 q=fract\\(vec3\\(p\\.xyx\\)[^\\n]*?q\\.z\\); \\}/,'float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }');
- if(V.startsWith('noloops')||V==='nomirror') t=t.replace(/vec3 Rn=normalize\\(R\\); for\\(int i=0[^\\n]*\\n/,'\\n');
- if(V.startsWith('noloops')) t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn\\.x[^\\n]*\\n/,'\\n');
- if(V[0]==='a') t=t.replace(/textureLod\\(uSil,q,clamp\\([^;]*?,0\\.,[56]\\.\\)\\)/g,'textureLod(uSil,q,0.)');
- if(V[0]==='b') t=t.replace(/textureLod\\(uSil,q,clamp\\([^;]*?,0\\.,[56]\\.\\)\\)/g,'vec4(0.)');
- if(V[0]==='c') t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn[^\\n]*/g,(m)=>[0,1].map((k)=>m.replace(/\\[i\\]/g,'['+k+']').replace('int i=0;i<2','int i='+k+';i<'+(k+1))).join(' '));
- if(V[0]==='d') t=t.replace(/for\\(int i=0;i<2;i\\+\\+\\)\\{ if\\(\\(i==0\\?uPlOn[^\\n]*/g,(m)=>[0,1].map((k)=>m.replace(/\\[i\\]/g,'['+k+']').replace('for(int i=0;i<2;i++){ if((i==0?uPlOn.x:uPlOn.y)<.5) continue;','if('+(k?'uPlOn.y':'uPlOn.x')+'>=.5){').replace(/if\\(([^;{]*)\\) continue;/g,'if(!($1)){')+'}'.repeat((m.match(/continue;/g)||[]).length-1)).join(' '));
- if(a!==t)(window.__hit=window.__hit||[]).push(a.length-t.length);return o.call(this,s,t)}})()`;
+const css = { notouch: '#touch{display:none!important}', noeject: '#touch .b.ej{background:#333!important}', nozoom: '#touch .bar,#touch>.b{zoom:1!important}' }[V.replace(/\d$/, '')];
+const hook = css ? `addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent=${JSON.stringify(css)};document.head.append(s);window.__hit=['css']})` : '1';
 await send('Runtime.enable'); await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: hook });
 await js(`localStorage.setItem('gots-prefs', JSON.stringify({ quality: 'low', auto: false, scale: 0.4, clouds: false, blur: false, bloom: false, fpsCap: 30, lookV: 1, name: 'Tester', seenCtl: 9 })); location.reload(); 1`); await wait(3);
 let ready = false, live = false; for (let i = 0; i < 90; i++) { await wait(4); let alive = true; try { alive = sh('adb devices').includes('emulator-5554\tdevice'); } catch { alive = false; } if (!alive) { log('EMULATOR GONE', ready ? 'after ready' : 'while loading', live ? 'in flight' : ''); process.exit(1); }
