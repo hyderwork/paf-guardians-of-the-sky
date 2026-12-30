@@ -21,6 +21,7 @@
 - The world repeats every 49 km, and buildings have no collision.
 - **Big team rooms lean on the owner's phone and upload.** Without a server the owner's browser runs the match for everybody and sends each friend up to about 45 KB a second, so with seven friends about 300 KB a second. Wi-Fi is recommended for the owner. Fights with more than four jets send 15 updates a second instead of 30.
 - Team kills and missiles pass through your own side. Aircraft do not collide with each other.
+- Credits, pilot level, missions and season pass are counted on the player's own device, so somebody who edits the page can cheat himself ahead. Online matches ignore upgrades for this reason.
 - Computer pilots in air superiority prefer zones to dogfights, so battles with few real pilots see few kills.
 - Online modes are 1v1 and three kinds of team battle. Everybody needs version 0.12 or later to meet online, because older versions do not know the new battles. Accounts (Google sign-in) keep rank, results, callsign and jet. Friends lists, campaign and the rest are not built.
 - **Accounts live in a free Supabase project** (`guardians-of-the-sky`). Supabase pauses a free project after about a week with too little use; sign-in then fails until the owner resumes it in the dashboard. Playing as a guest always works.
