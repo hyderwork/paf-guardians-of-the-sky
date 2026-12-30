@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { loadTerrain } from '../server/terrain-node.js';
 import { F, Input, clonePlane, newPlane, packPlane, step, unpackPlane } from '../shared/flight.js';
 import { add, len, qheading, rot, sub } from '../shared/math.js';
-import { RULES, Room } from '../shared/room.js';
+import { misEta, RULES, Room } from '../shared/room.js';
 import { JETS, jetOf } from '../shared/jets.js';
 import { LEVELS, PARTS as UPS, jetCode, kindOf, partsOf } from '../shared/jets.js';
 import { COST, FLAMES, PAINTS, START, TINTS, VINYLS, balance, cleanGarage, cleanJet, cleanLook, fitted, lookCode, lookOf, mergeGarage, newGarage, owns, pay, spent } from '../shared/garage.js';
@@ -220,4 +220,15 @@ test('career: levels, missions and the season pass', () => {
   for (let i = 0; i < 30; i++) fly(g, f, now); assert.deepEqual(daily(g.career!.d).map((m) => m.goal), g.career!.dm); assert.ok(waiting(g.career!) >= 6); const t = g.career!.t; assert.ok(collectMission(g, false, 0)); assert.ok(!collectMission(g, false, 0)); assert.equal(g.career!.t, t + REWARD.day.tokens); g.career!.t = 3000; let n = 0; while (collectPass(g)) n++; assert.equal(n, 30); assert.ok(PAINTS.every((p, i) => !p.pass || g.paints.includes(i)) && FLAMES.every((p, i) => !p.pass || g.flames.includes(i))); assert.ok(!newGarage().paints.some((i) => PAINTS[i].pass)); assert.ok(!newGarage().flames.some((i) => FLAMES[i].pass));
   const c = cleanCareer(g.career, now + 864e5); assert.deepEqual(c.dm, [0, 0, 0]); assert.equal(c.xp, g.career!.xp); assert.equal(c.p, 30); assert.equal(cleanCareer(g.career, now + 40 * 864e5).t, 0); assert.deepEqual(cleanCareer({ xp: 'x', s: 0, t: -4, p: 99, dm: 'q' }, now).p, 0); const a = newCareer(now), b = newCareer(now); a.dm = [1, 0, -1]; b.dm = [0, 2, 1]; assert.deepEqual(mergeCareer(a, b).dm, [1, 2, -1]);
   const full: any = newGarage(); full.earned = 9999999; full.paints = PAINTS.map((_, i) => i).filter((i) => PAINTS[i].jet === undefined); full.vinyls = VINYLS.map((_, i) => i); full.flames = FLAMES.map((_, i) => i); full.owned = JETS.map((_, i) => i).filter((i) => !JETS[i].pay); full.paid = [8, 9, 10]; full.flag = 249; for (const j of full.jets) Object.assign(j, { paint: 19, vinyl: 11, tint: 11, flame: 6, lv: [5, 5, 5, 5, 5] }); full.career = { ...newCareer(Date.now()), xp: 99999999, t: 999999, p: 30 }; const s = JSON.stringify(full); assert.ok(s.length < 2900, String(s.length)); assert.equal(JSON.stringify(cleanGarage(JSON.parse(s))), s);
+});
+
+test('flares at the warning always save a player, and nothing else does', () => {
+  const run = (wait: number, press: boolean, bot = false) => {
+    const { r, a, b } = duel(); let seq = 1; const tick = (f = 0) => { r.input(a.id, [I({ seq: seq++, f }), I({ seq: seq++ })], r.k); r.input(b.id, [I({ seq }), I({ seq: seq + 1 })], r.k); r.tick(); };
+    r.missiles.push({ id: 999, by: b.id, to: a.id, p: add(a.plane!.p, [0, 0, 1500]), v: [0, 0, -520], t: 1, lost: false, flare: 0, tm: 0 }); const hp = a.plane!.hp; let done = false, eta = 99;
+    for (let i = 0; i < 60 * 8 && r.missiles.length; i++) { const m = r.missiles[0]; eta = misEta(m.p, m.v, a.plane!.p, a.plane!.v); const now = press && !done && eta <= wait; if (now) { done = true; if (bot) a.bot = true; } tick(now ? F.FLARE : 0); }
+    return a.plane!.hp === hp && !a.plane!.dead;
+  };
+  for (const w of [2.1, 1.6, 1, 0.5, 0.25]) for (let i = 0; i < 25; i++) assert.ok(run(w, true), `hit after flares ${w} s before`);
+  for (let i = 0; i < 5; i++) assert.equal(run(0, false), false, 'without flares it hits');
 });

@@ -10,12 +10,14 @@ import { FIELD, Traffic, guestStand } from './traffic.js';
 
 /** seconds a full reload keeps the missiles offline */
 export const reloadTime = (mis: number, flares: number, jet = 0) => { const J = jetOf(jet); return (2 + 1.25 * Math.min(4, J.missiles - mis) + (flares < J.flares ? 1 : 0)) * J.reload; };
-export const RULES = { ammo: 200, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 6, teamRespawn: 9, touch: 9.5, ram: 135, spin: 2 };
+/** Seconds until a missile arrives if both keep going like this; Infinity when it is not coming closer. */
+export const misEta = (mp: V3, mv: V3, p: V3, v: V3) => { const r = sub(p, mp), R = len(r), c = -dot(r, sub(v, mv)) / (R || 1); return c > 20 ? R / c : Infinity; };
+export const RULES = { /** flares this many seconds before the hit always save a player */ save: 2.5, ammo: 200, reload: 10, flareReload: 8, gunRate: 3, gunSpeed: 1080, gunLife: 1.25, gunDmg: 6, lockTime: 1, lockRange: 4500, lockCone: Math.cos(0.33), misLife: 9.5, misDmg: 62, zone: 15000, respawn: 6, teamRespawn: 9, touch: 9.5, ram: 135, spin: 2 };
 /** Ejection velocity of flare pair n (0..2) in the aircraft frame. The browser uses the same numbers to show its own flares at once. */
 export const flareKick = (n: number, side: number): V3 => [side * [30, 40, 27][n], [-20, 1, 19][n], -28];
 export function flareStep(f: { p: V3; v: V3; t: number }, dt: number) { const v = len(f.v); f.v = mad(mul(f.v, Math.max(0, 1 - (0.08 + v * 0.0009) * dt)), [0, -9.81, 0], dt); f.p = mad(f.p, f.v, dt); }
 interface Hist { k: number; p: V3 }
-interface Missile { id: number; by: number; to: number; p: V3; v: V3; t: number; lost: boolean; flare: number; tm: number }
+interface Missile { id: number; by: number; to: number; p: V3; v: V3; t: number; lost: boolean; flare: number; tm: number; /** whoever fooled it: it cannot hit that jet any more */ off?: number }
 interface Bullet { by: number; p: V3; v: V3; t: number; lag: number; tm: number }
 interface Flare { id: number; by: number; p: V3; v: V3; t: number }
 
@@ -244,7 +246,7 @@ export class Room {
   private dispense(p: Player) {
     const s = p.plane!; if (p.salvo <= 0 || (p.salvoT -= TICK) > 0) return; const n = 3 - p.salvo--; p.salvoT = 0.13;
     for (const sgn of [-1, 1]) this.flares.push({ id: this.nid++, by: p.id, p: add(s.p, rot(s.q, [sgn * 0.9, -0.5, 3])), v: add(s.v, rot(s.q, flareKick(n, sgn))), t: 0 });
-    for (const m of this.missiles) if (m.to === p.id && !m.lost) { const R = len(sub(m.p, s.p)), c = R < 1500 ? 0.34 : R < 2600 ? 0.2 : 0; if (Math.random() < c) { m.lost = true; m.flare = this.flares[this.flares.length - 1].id; this.events.push({ e: 'decoy', id: p.id, by: m.by }); } }
+    for (const m of this.missiles) if (m.to === p.id && !m.lost) { const R = len(sub(m.p, s.p)), c = R < 1500 ? 0.34 : R < 2600 ? 0.2 : 0; if (Math.random() < c || (!p.bot && misEta(m.p, m.v, s.p, s.v) <= RULES.save)) { m.lost = true; m.off = p.id; m.flare = this.flares[this.flares.length - 1].id; this.events.push({ e: 'decoy', id: p.id, by: m.by }); } }
   }
 
   /** how well o sits in p's radar cone (cosine of the angle), or -1 */
@@ -302,8 +304,8 @@ export class Room {
       }
       const th = m.t < 3.2 ? 210 : -38 - sp * sp * 0.00006;
       const v1 = mad(mad(m.v, acc, dt), dirn, th * dt), p1 = mad(m.p, v1, dt); let boom = -1;
-      if (!quiet) for (const q of this.players) if (q.plane && !q.plane.dead && (q.id !== m.by || m.t > 1.5) && !(m.tm && q.team === m.tm)) { const d = sub(p1, m.p), c = sub(q.plane.p, m.p), u = clamp(dot(c, d) / dot(d, d), 0, 1); if (len(sub(mad(m.p, d, u), q.plane.p)) < 15) { boom = q.id; m.p = mad(m.p, d, u); break; } }
-      if (boom < 0) { m.p = p1; m.v = v1; if (p1[1] < this.terrain.height(p1[0], p1[2]) || m.t > RULES.misLife) boom = 0; }
+      if (!quiet) for (const q of this.players) if (q.plane && !q.plane.dead && q.id !== m.off && (q.id !== m.by || m.t > 1.5) && !(m.tm && q.team === m.tm)) { const d = sub(p1, m.p), c = sub(q.plane.p, m.p), u = clamp(dot(c, d) / dot(d, d), 0, 1); if (len(sub(mad(m.p, d, u), q.plane.p)) < 15) { boom = q.id; m.p = mad(m.p, d, u); break; } }
+      if (boom < 0) { m.p = p1; m.v = v1; if (p1[1] < this.terrain.height(p1[0], p1[2]) || m.t > RULES.misLife || (m.off && tgt && len(sub(tgt.p, p1)) < 14)) boom = 0; }
       if (boom >= 0) { m.t = 99; this.events.push({ e: 'boom', m: m.id, p: r1(m.p), hit: boom }); const q = this.get(boom); if (q) this.hurt(q, RULES.misDmg, m.by, 'missile', m.p); }
     }
     this.missiles = this.missiles.filter((m) => m.t < 50);

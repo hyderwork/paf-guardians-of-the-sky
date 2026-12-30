@@ -2,7 +2,7 @@ import { MAPS, MapId } from '../../shared/maps';
 
 const JET: Record<MapId, string> = { valley: 'JF-17 Block III', coast: 'F-16', glacier: 'J-10C', desert: 'Mirage 5' };
 const TIPS = [
-  'Slow down to turn tighter. The yellow mark on the slider is the sweet spot.', 'Hold GUN near an enemy and the nose swings onto it.', 'Missile behind you? Drop flares, then turn hard across it.',
+  'Slow down to turn tighter. The yellow mark on the slider is the sweet spot.', 'Hold GUN near an enemy and the nose swings onto it.', 'Missile behind you? Wait for the red WARNING, then drop flares. At that moment they never fail.',
   'Flick the right side of the screen to roll away from a missile.', 'Out of missiles? Reload takes a few seconds. Do it behind a mountain.', 'Fly past the tower low and fast. Somebody will have an opinion.',
   'In a team battle, a blue mark with someone red behind it needs your help.', 'The J-10C carries six missiles. The Mirage 5 carries two, and hits hard with its gun.', 'Ice Wall has the tightest valleys. Red Dunes has nowhere to hide.', 'Turn on voice chat in the room and call out who is on your wing.',
 ];

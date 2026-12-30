@@ -1,5 +1,13 @@
 [
   {
+    "v": "0.14.0",
+    "items": [
+      "Missile behind you? The screen flashes a red WARNING at the moment to save yourself",
+      "Drop flares at that moment and the missile always misses",
+      "New warning sound, and the button on your phone lights up"
+    ]
+  },
+  {
     "v": "0.13.1",
     "items": [
       "New titles on the opening and home screens: this is the official game",
