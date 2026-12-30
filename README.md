@@ -1,6 +1,6 @@
 # Guardians of the Sky
 
-An unofficial, fictional fighter-jet dogfight game that runs in the browser. Fly one of eleven jets over mountains, ice, desert or a coastal city, alone or against a friend who joins from a link.
+The official repository of Guardians of the Sky, a fighter-jet dogfight game that runs in the browser. Fly one of eleven jets over mountains, ice, desert or a coastal city, alone or against a friend who joins from a link.
 
 **Play in the browser:** https://www.guardianofsky.online/
 

@@ -1,5 +1,12 @@
 [
   {
+    "v": "0.13.1",
+    "items": [
+      "New titles on the opening and home screens: this is the official game",
+      "Credits and privacy pages reworded"
+    ]
+  },
+  {
     "v": "0.13.0",
     "items": [
       "Daily and weekly missions, with credits and stars to collect",
