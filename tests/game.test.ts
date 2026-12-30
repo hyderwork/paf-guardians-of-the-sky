@@ -16,6 +16,7 @@ import { RoomHost } from '../shared/host.js';
 import { steer } from '../shared/steer.js';
 import { Gyro } from '../src/game/gyro.js';
 import { BASE } from '../shared/terrain.js';
+import { zonesOf } from '../shared/zones.js';
 import { cleanName, cleanSettings } from '../shared/protocol.js';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
 import { FRAMES } from '../src/render/frames.js';
@@ -146,8 +147,8 @@ test('flags: every country once, with a picture, easy to find, and saved with th
 });
 const PUB = (mode: 'team' | 'duel') => new RoomHost('PUBLIC', T, pubSettings(mode, 'valley'), undefined, true), ticks = (h: RoomHost, n: number) => { for (let i = 0; i < n; i++) h.tick(); };
 test('strangers, team battle: starts at once with computer pilots, newcomers take their seats, goes on by itself', () => {
-  const h = PUB('team'), a = CN(), b = CN(); h.join(a, 'Ali'); h.tick(); assert.equal(h.room.phase, 'count'); assert.equal(h.room.players.length, 6); assert.equal(h.room.players.filter((p) => p.bot && !p.name.endsWith('(AI)')).length, 0); assert.equal(h.open, 5); ticks(h, 130); assert.equal(h.room.phase, 'live');
-  h.join(b, 'Omar'); ticks(h, 2); assert.equal(h.room.players.length, 6); assert.equal(h.room.humans().length, 2); assert.deepEqual(h.room.humans().map((p) => p.team).sort(), [1, 2]); assert.ok(h.room.players.every((p) => !p.host)); assert.equal(h.room.info().pub, true);
+  const h = PUB('team'), a = CN(), b = CN(); h.join(a, 'Ali'); h.tick(); assert.equal(h.room.phase, 'count'); assert.equal(h.room.players.length, 10); assert.equal(h.room.players.filter((p) => p.bot && !p.name.endsWith('(AI)')).length, 0); assert.equal(h.open, 9); ticks(h, 130); assert.equal(h.room.phase, 'live');
+  h.join(b, 'Omar'); ticks(h, 2); assert.equal(h.room.players.length, 10); assert.equal(h.room.humans().length, 2); assert.deepEqual(h.room.humans().map((p) => p.team).sort(), [1, 2]); assert.ok(h.room.players.every((p) => !p.host)); assert.equal(h.room.info().pub, true);
   for (const m of [{ t: 'set', s: { score: 1 } }, { t: 'kick', id: h.room.humans()[1].id }, { t: 'team', n: 1 }, { t: 'start' }, { t: 'lobby' }]) h.message(a, m); assert.equal(h.room.settings.score, 20); assert.equal(h.room.humans().length, 2);
   h.room.finish(); h.tick(); const now = Date.now; try { Date.now = () => now() + 6000; h.message(a, { t: 'p' }); h.message(b, { t: 'p' }); h.tick(); assert.equal(h.room.phase, 'end'); Date.now = () => now() + 15200; h.message(a, { t: 'p' }); h.message(b, { t: 'p' }); h.tick(); assert.equal(h.room.phase, 'count'); } finally { Date.now = now; }
 });
@@ -194,3 +195,21 @@ test('online, a premium jet needs a pass that the account service accepts', asyn
   { const a = ask([{ item: 'sunblade' }]); assert.deepEqual(await a.f('a.b.c1'), [9]); assert.deepEqual(await a.f('a.b.c1'), [9]); assert.equal(a.calls.length, 1); assert.equal(a.calls[0][1].headers.authorization, 'Bearer a.b.c1'); assert.deepEqual(await a.f('not a pass'), []); assert.equal(a.calls.length, 1); } assert.deepEqual(await ask([], false).f('a.b.c2'), []);
 });
 test('computer pilots fly every jet as it left the factory', () => { for (let foe = 0; foe < JETS.length; foe++) { const r = new Room('BOTS22', T, { mode: 'solo', foe }); r.addPlayer('A'); const b = r.addPlayer('Bot', true)!; assert.equal(kindOf(b.jet), foe); assert.equal(jetOf(b.jet), JETS[foe]); } });
+const teamRoom = (o: any) => { const r = new Room('MODE22', T, { mode: 'team', size: 5, fill: true, bot: 2, ...o }), a = r.addPlayer('A')!; r.start(); assert.equal(r.players.length, 10); while (r.phase === 'count') r.tick(); return { r, a }; };
+test('air superiority: zones are taken by flying through, two pay one point a second, three pay two', () => {
+  const { r, a } = teamRoom({ rule: 'zones' }), Z = zonesOf(T); assert.equal(r.settings.score, 200); for (const p of r.players) if (p !== a) { p.bot_ = null; p.plane!.dead = true; p.respawn = 1e9; } const at = (i: number) => { a.plane!.p = [...Z[i]]; a.plane!.v = [0, 0, -200]; r.tick(); };
+  at(0); assert.deepEqual(r.zones, [a.team, 0, 0]); const pts = () => r.scores[a.team - 1]; for (let i = 0; i < 90; i++) { a.plane!.p = [500, 6000, 5000]; r.tick(); } assert.equal(pts(), 0); at(1); assert.equal(a.cap, 2); for (let i = 0; i < 300; i++) { a.plane!.p = [500, 6000, 5000]; r.tick(); } assert.ok(Math.abs(pts() - 10) <= 1, String(pts())); at(2); const b = pts(); for (let i = 0; i < 300; i++) { a.plane!.p = [500, 6000, 5000]; r.tick(); } assert.ok(Math.abs(pts() - b - 20) <= 1); assert.equal(r.snapshot().z!.length, 5);
+  const foe = r.players.find((p) => p.team !== a.team)!; r.spawn(foe); foe.plane!.p = [...Z[1]]; a.plane!.p = [...Z[1]]; a.plane!.v = foe.plane!.v = [0, 0, 0]; (r as any).hold(); assert.equal(r.zones[1], a.team, 'a zone with both sides in it stays as it is'); a.plane!.p = [0, 6000, 9000]; (r as any).hold(); assert.equal(r.zones[1], foe.team);
+  for (const id of MAP_IDS) { const M = loadTerrain(id); for (const z of zonesOf(M)) assert.ok(z[1] > M.height(z[0], z[2]) + 600 && z[1] < 7000, `${id} ${z}`); }
+});
+test('elimination: no second jet in a round, best of three', () => {
+  const { r, a } = teamRoom({ rule: 'last' }); assert.equal(r.settings.score, 2); const wipe = () => { for (const p of r.players) if (p.team !== a.team) (r as any).down(p, 'crash'); }; for (const p of r.players) p.bot_ = null; wipe(); r.tick(); assert.equal(r.scores[a.team - 1], 1); assert.ok(r.events.some((e) => e.e === 'round')); for (let i = 0; i < 60; i++) r.tick(); assert.ok(r.players.filter((p) => p.team !== a.team).every((p) => p.plane!.dead)); for (let i = 0; i < 90; i++) r.tick(); assert.equal(r.round, 2); assert.ok(r.players.every((p) => !p.plane!.dead)); wipe(); for (let i = 0; i < 150; i++) r.tick(); assert.equal(r.phase, 'end');
+});
+test('full five against five with computer pilots runs to an end in every kind of battle', () => {
+  for (const rule of ['kills', 'zones', 'last'] as const) { const { r, a } = teamRoom({ rule, minutes: 6, ...(rule === 'zones' ? { score: 60 } : rule === 'kills' ? { score: 10 } : {}) }); a.bot_ = new Bot(2); a.bot = true; let n = 0, pw = 0; while (r.phase === 'live' && n++ < 30 * 60 * 20) { r.tick(); pw += r.events.filter((e) => e.e === 'power').length; r.events = []; } assert.equal(r.phase, 'end', rule); assert.ok(pw > 0, rule); console.log(rule, 'over after', Math.round(n / 30), 's', r.scores, 'abilities', pw, 'zones', r.players.reduce((x, p) => x + (p.cap ?? 0), 0)); }
+});
+test('special abilities: they start, end, cool down, and do what they say', () => {
+  const run = (jet: number, f: number, sec: number) => { const s = newPlane([0, 6000, 0], qheading(0), 220, false, jet); let h = 0, a = 0; for (let i = 0; i < sec * 60; i++) { step(s, I({ m: 4, t: 100, r: 100, f }), T); const n = Math.atan2(s.v[0], -s.v[2]); a += ((n - h + 9.42477796) % 6.28318531) - Math.PI; h = n; } return { s, a }; };
+  assert.ok(run(1, F.POWER, 3).a > run(1, 0, 3).a * 1.3); assert.ok(len(run(0, F.AB | F.POWER, 4).s.v) > len(run(0, F.AB, 4).s.v) + 40); { const s = run(1, F.POWER, 1).s; assert.ok(s.pw > 2 && s.pw < 3.1); assert.equal(unpackPlane(packPlane(s)).pw.toFixed(2), s.pw.toFixed(2)); for (let i = 0; i < 60 * 5; i++) step(s, I({ m: 4 }), T); assert.ok(s.pw < -15); for (let i = 0; i < 60 * 30; i++) step(s, I({ m: 4 }), T); assert.equal(s.pw, 0); }
+  const r = new Room('ABIL22', T, { mode: 'duel' }), a = r.addPlayer('A')!, b = r.addPlayer('B')!; a.jet = 0; b.jet = 7; r.start(); while (r.phase === 'count') r.tick(); const face = () => { a.plane!.p = [0, 6000, 0]; b.plane!.p = [0, 6000, -1500]; a.plane!.v = [0, 0, -200]; b.plane!.v = [0, 0, -200]; a.plane!.q = b.plane!.q = [0, 0, 0, 1]; }; for (let i = 0; i < 60; i++) { face(); r.tick(); } assert.ok(a.lock >= 1); b.plane!.pw = 5; for (let i = 0; i < 30; i++) { face(); r.tick(); } assert.ok(a.lock < 0.2); b.jet = 5; b.plane!.jet = 5; b.plane!.hp = 40; b.plane!.pw = 4; for (let i = 0; i < 120; i++) r.tick(); assert.ok(b.plane!.hp > 70);
+});

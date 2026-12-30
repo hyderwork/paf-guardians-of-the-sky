@@ -1,5 +1,15 @@
 [
   {
+    "v": "0.12.0",
+    "items": [
+      "New home screen: pick a battle from the tiles, your jet flies behind it",
+      "Air superiority: take and hold three zones in the sky, first side to 200",
+      "Elimination: one life each round, best of three",
+      "Battles of five against five, online too",
+      "Every jet has its own special ability: watch for the violet button"
+    ]
+  },
+  {
     "v": "0.11.0",
     "items": [
       "Three premium jets of our own design: Nightfang, Sunblade and Thunderclaw",

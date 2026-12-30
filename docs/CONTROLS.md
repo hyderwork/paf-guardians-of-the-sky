@@ -13,6 +13,7 @@ Push left and it turns left, push up and it climbs, with no wait for bank or lif
 | Gun, pulls the nose onto a near enemy | Left mouse or Space | A | GUN |
 | Missile (enemy inside the big ring until it turns red) | Right mouse or X | X | MISSILE |
 | Flares, three pairs per press | F | Y | FLARE |
+| Special ability | 1 | Left stick press (Standard) or Select | ABILITY |
 | Reload missiles and flares | L | D-pad left | RELOAD |
 | Barrel roll, can shake a close missile | Q, E, or double-tap A or D | LB, RB | ROLL, or flick the right side sideways |
 | Turn around | Y | B | FLIP, or flick the right side up |

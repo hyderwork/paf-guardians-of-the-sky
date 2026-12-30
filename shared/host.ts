@@ -1,6 +1,6 @@
 import { Room, Player } from './room.js';
 import { Input, Mode } from './flight.js';
-import { GameEvent, PROTOCOL, Settings, cleanName, cleanSettings } from './protocol.js';
+import { GameEvent, PROTOCOL, RULESET, Settings, cleanName, cleanSettings } from './protocol.js';
 import type { Terrain } from './terrain.js';
 import type { MapId } from './maps.js';
 import { cleanJet, cleanLook } from './garage.js';
@@ -39,14 +39,14 @@ export class RoomHost {
     if (now - s.msgT > 1000) { s.msgT = now; s.msgs = 0; } if (++s.msgs > 90) { if (s.msgs > 400) { conn.close(); this.drop(conn); } return; }
     if (m.t !== 'i' && m.t !== 'p') this.lastActive = now;
     switch (m.t) {
-      case 'i': { if (!Array.isArray(m.a) || m.a.length > 12) return; const n = (x: any, a: number, b: number) => (typeof x === 'number' && isFinite(x) ? Math.min(b, Math.max(a, Math.round(x))) : 0), s0 = n(m.s, 0, 2 ** 31), l: Input[] = m.a.map((q: any, i: number) => ({ seq: s0 + i, p: n(q?.[0], -100, 100), r: n(q?.[1], -100, 100), y: n(q?.[2], -100, 100), t: n(q?.[3], 0, 100), f: n(q?.[4], 0, 8191), m: n(q?.[5], 0, 5) as Mode })); R.input(p.id, l, n(m.v, 0, 2 ** 31)); break; }
+      case 'i': { if (!Array.isArray(m.a) || m.a.length > 12) return; const n = (x: any, a: number, b: number) => (typeof x === 'number' && isFinite(x) ? Math.min(b, Math.max(a, Math.round(x))) : 0), s0 = n(m.s, 0, 2 ** 31), l: Input[] = m.a.map((q: any, i: number) => ({ seq: s0 + i, p: n(q?.[0], -100, 100), r: n(q?.[1], -100, 100), y: n(q?.[2], -100, 100), t: n(q?.[3], 0, 100), f: n(q?.[4], 0, 16383), m: n(q?.[5], 0, 5) as Mode })); R.input(p.id, l, n(m.v, 0, 2 ** 31)); break; }
       case 'p': p.ping = Math.max(0, Math.min(999, Math.round(+m.l || 0))); conn.send({ t: 'q', c: m.c }); break;
       case 'ready': if (R.phase === 'lobby' || R.phase === 'end') { p.ready = !!m.r; R.dirty = true; this.maybeStart(); } break;
       case 'skin': this.look(p, undefined, m.s, conn); break;
       case 'jet': if (R.phase === 'lobby' || R.phase === 'end') this.look(p, m.j, undefined, conn); break;
       case 'v': { /* voice chat set-up between pilots, to one of them or to all; sound that cannot go directly comes as 'a' */ if (now - s.voiceT > 5000) { s.voiceT = now; s.voice = 0; } if (++s.voice > 70 || typeof m.d !== 'object' || (R.pub && m.d?.k !== 'hi' && m.d?.k !== 'bye') /* strangers never get a direct connection, which would show their internet address */ || JSON.stringify(m.d ?? 0).length > 12000) return; for (const o of this.seats) if (o !== s && o.p.on && (typeof m.to !== 'number' || m.to === o.p.id)) o.conn.send({ t: 'v', id: p.id, d: m.d }); break; }
       case 'a': { /* a short piece of somebody's voice, passed on at once and kept nowhere. At most 24 a second. */ s.said = Math.max(s.said, now - 1200) ; if (typeof m.d !== 'string' || m.d.length > 700 || !Array.isArray(m.to) || s.said > now + 600) return; s.said += 42; for (const o of this.seats) if (o !== s && o.p.on && m.to.includes(o.p.id)) o.conn.send({ t: 'a', id: p.id, d: m.d }); break; }
-      case 'set': if (p.host && (R.phase === 'lobby' || R.phase === 'end')) { const was = R.settings, n = cleanSettings(m.s, was), open = (x: string) => x === 'duel' || x === 'team'; if (!open(was.mode) || !open(n.mode)) n.mode = was.mode; if (Room.seats(n) < R.humans().length) { R.dirty = true; break; } /* more pilots than seats */ if (n.mode !== was.mode && m.s.score === undefined) n.score = n.mode === 'team' ? 20 : 5; R.settings = n; R.refit(); void this.ground(); for (const q of R.players) if (!q.bot) q.ready = q.id === p.id ? q.ready : false; R.dirty = true; } break;
+      case 'set': if (p.host && (R.phase === 'lobby' || R.phase === 'end')) { const was = R.settings, n = cleanSettings(m.s, was), open = (x: string) => x === 'duel' || x === 'team'; if (!open(was.mode) || !open(n.mode)) n.mode = was.mode; if (Room.seats(n) < R.humans().length) { R.dirty = true; break; } /* more pilots than seats */ if (n.mode !== was.mode && m.s.score === undefined) n.score = n.mode === 'team' ? RULESET[n.rule].score : 5; R.settings = n; R.refit(); void this.ground(); for (const q of R.players) if (!q.bot) q.ready = q.id === p.id ? q.ready : false; R.dirty = true; } break;
       case 'team': { if (R.pub) break; const q = typeof m.id === 'number' && p.host ? R.get(m.id) : p; if (q && !q.bot) R.switchTeam(q, m.n, p.host); break; }
       case 'mix': if (p.host) R.mix(); break;
       case 'start': if (p.host && R.settings.mode !== 'duel') R.start(); break;

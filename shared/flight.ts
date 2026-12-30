@@ -1,12 +1,12 @@
 // Simulation-inspired flight model. All numbers are fictional and tuned for play, not real aircraft data.
 import { V3, Q4, clamp, cross, dot, len, mad, norm, qaxis, qmul, qnorm, rot, smooth, unrot, lerp } from './math.js';
 import type { Terrain } from './terrain.js';
-import { jetOf } from './jets.js';
+import { POWERS, jetOf } from './jets.js';
 
 export const DT = 1 / 60;
 const G = 9.81;
 
-export const enum F { AB = 1, BRAKE = 2, FIRE = 4, MISSILE = 8, FLARE = 16, GEAR = 32, FLAPS = 64, EJECT = 128, NEXT = 256, ROLL_L = 512, ROLL_R = 1024, FLIP = 2048, RELOAD = 4096 }
+export const enum F { AB = 1, BRAKE = 2, FIRE = 4, MISSILE = 8, FLARE = 16, GEAR = 32, FLAPS = 64, EJECT = 128, NEXT = 256, ROLL_L = 512, ROLL_R = 1024, FLIP = 2048, RELOAD = 4096, POWER = 8192 }
 export type Mode = 0 | 1 | 2 | 3 | 4 | 5; // beginner, arcade, realistic, expert (stick physics); 4 standard, 5 advanced (direct arcade)
 export interface Input { seq: number; p: number; r: number; y: number; t: number; f: number; m: Mode } // sticks -100..100, throttle 0..100
 
@@ -28,13 +28,16 @@ export interface Plane {
   fuel: number; hp: number; ground: boolean; dead: boolean; eject: boolean;
   jet: number; // index into JETS
   man: number; mt: number; // trick being flown (1 roll left, 2 roll right, 3 half loop) and its clock; negative clock = cooling down
+  /** special ability: above 0 seconds of effect left, below 0 seconds until it is ready, 0 = ready */ pw: number;
   // derived, not needed for prediction
   g: number; aoa: number; beta: number; mach: number; buffet: number;
 }
 export const newPlane = (p: V3, q: Q4, speed: number, gear = false, jet = 0): Plane => ({
   p: [...p], q: [...q], v: rot(q, [0, 0, -speed]), w: [0, 0, 0], thr: speed > 1 ? 0.75 : 0, eng: speed > 1 ? 0.75 : 0.02, ab: 0, gear: gear ? 1 : 0, flap: 0, brk: 0,
-  fuel: SPEC.fuel, hp: 100, ground: speed < 1, dead: false, eject: false, jet, man: 0, mt: 0, g: 1, aoa: 0, beta: 0, mach: 0, buffet: 0,
+  fuel: SPEC.fuel, hp: 100, ground: speed < 1, dead: false, eject: false, jet, man: 0, mt: 0, pw: 0, g: 1, aoa: 0, beta: 0, mach: 0, buffet: 0,
 });
+/** is this ability working right now? */
+export const using = (s: Plane, id: string) => s.pw > 0 && jetOf(s.jet).power === id;
 export const airDensity = (y: number) => 1.225 * Math.exp(-Math.max(0, y) / 8800);
 export const soundSpeed = (y: number) => 340 - 0.004 * clamp(y, 0, 11000);
 
@@ -57,8 +60,9 @@ function direct(s: Plane, inp: Input, V: number) {
   const J = jetOf(s.jet), dt = DT, f = inp.f, x = inp.r / 100, y = inp.p / 100, hurt = 0.8 + 0.2 * clamp(s.hp / 50, 0, 1);
   // speed
   let want = f & F.BRAKE ? 105 : f & F.AB ? 330 * J.speed : 120 + 130 * s.thr; if (s.gear > 0.5) want = f & F.BRAKE ? 66 : Math.min(want, 125); if (s.fuel <= 0) want = Math.min(want, 125); want *= hurt;
-  V = Math.max(45, V + clamp((want - V) * 1.3, -110, 85 * J.accel) * dt);
-  let Fw = rot(s.q, [0, 0, -1]); const Rt0 = rot(s.q, [1, 0, 0]), Up0 = rot(s.q, [0, 1, 0]), cv = turnCurve(V, J.best) * hurt, turn = TURN * J.turn, climb = CLIMB * J.climb, fast = 1 - Math.exp(-dt * 22);
+  const surge = using(s, 'surge'), carve = using(s, 'carve'); if (surge && s.fuel > 0) want = 330 * J.speed * 1.28 * hurt;
+  V = Math.max(45, V + clamp((want - V) * 1.3, -110, 85 * J.accel * (surge ? 2.4 : 1)) * dt);
+  let Fw = rot(s.q, [0, 0, -1]); const Rt0 = rot(s.q, [1, 0, 0]), Up0 = rot(s.q, [0, 1, 0]), cv = turnCurve(V, J.best) * hurt, turn = TURN * J.turn * (carve ? 1.55 : 1), climb = CLIMB * J.climb * (carve ? 1.45 : 1), fast = 1 - Math.exp(-dt * 22);
   // tricks
   if (s.mt < 0) s.mt = Math.min(0, s.mt + dt);
   if (!s.man && s.mt === 0 && f & (F.ROLL_L | F.ROLL_R | F.FLIP)) { s.man = f & F.FLIP ? 3 : f & F.ROLL_L ? 1 : 2; s.mt = 0; }
@@ -91,6 +95,10 @@ export function step(s: Plane, inp: Input, terrain: Terrain, turb = 0): Impact {
   const M = MODES[inp.m] ?? MODES[1], dt = DT, f = inp.f;
   const J = jetOf(s.jet); let sp = inp.p / 100, sr = inp.r / 100; let sy2 = inp.y / 100;
 
+  // special ability
+  if (s.pw > 0) { s.pw -= dt; if (s.pw <= 0) s.pw = -POWERS[J.power].cd; } else if (s.pw < 0) s.pw = Math.min(0, s.pw + dt); else if (f & F.POWER && !s.ground) s.pw = POWERS[J.power].dur;
+  const surge = using(s, 'surge'), carve = using(s, 'carve');
+
   // systems
   s.thr = inp.t / 100;
   const run = s.fuel > 0 && !s.eject ? 1 : 0, health = 0.55 + 0.45 * clamp(s.hp / 60, 0, 1);
@@ -117,7 +125,7 @@ export function step(s: Plane, inp: Input, terrain: Terrain, turb = 0): Impact {
     const danger = smooth(260, 40, s.p[1] + s.v[1] * t - gh) * (s.gear > 0.5 ? 0 : 1);
     if (danger > 0) { sr = lerp(sr, clamp(-bank * 1.6, -1, 1), danger); sp = lerp(sp, Math.abs(bank) < 1.2 ? 1 : 0.1, danger); }
   }
-  const gRate = (M.g * J.turn * G) / Math.max(V, 60);
+  const gRate = (M.g * J.turn * (carve ? 1.4 : 1) * G) / Math.max(V, 60);
   let pr = sp > 0 ? sp * Math.min(0.62 * M.rate, gRate) : sp * Math.min(0.36 * M.rate, gRate * 0.5);
   if (alpha > M.alphaMax * 0.72 && pr > 0) pr *= smooth(M.alphaMax, M.alphaMax * 0.72, alpha);
   if (alpha < -0.16 && pr < 0) pr *= smooth(-0.24, -0.16, alpha);
@@ -138,9 +146,9 @@ export function step(s: Plane, inp: Input, terrain: Terrain, turb = 0): Impact {
   // forces
   const ma = s.mach, wave = 0.03 * smooth(0.88, 1.08, ma) - 0.011 * smooth(1.1, 1.7, ma);
   const cd = SPEC.cd0 + wave + M.k * cl0 * cl0 * lerp(0.62, 1, M.bleed) + st * 1.1 * Math.sin(alpha) ** 2 + 0.03 * s.gear + 0.05 * s.flap + 0.075 * s.brk;
-  const vh: V3 = V > 1 ? [s.v[0] / V, s.v[1] / V, s.v[2] / V] : Fw, Ld = norm(cross(Rt, vh)), lift = qd * SPEC.S * cl0 * M.lift * J.turn;
+  const vh: V3 = V > 1 ? [s.v[0] / V, s.v[1] / V, s.v[2] / V] : Fw, Ld = norm(cross(Rt, vh)), lift = qd * SPEC.S * cl0 * M.lift * J.turn * (carve ? 1.35 : 1);
   const lapse = Math.pow(rho / 1.225, 0.62) * (1 + 0.28 * Math.min(ma, 1.6)) * (1 - 0.65 * smooth(1.55, 2.1, ma));
-  const thrust = (SPEC.dry * s.eng * s.eng * (1.6 - 0.6 * s.eng) + (SPEC.wet - SPEC.dry) * s.ab) * lapse * health * run * M.push * J.accel;
+  const thrust = (SPEC.dry * s.eng * s.eng * (1.6 - 0.6 * s.eng) + (SPEC.wet - SPEC.dry) * s.ab) * lapse * health * run * M.push * J.accel * (surge ? 1.9 : 1);
   let ax: V3 = [0, -G, 0];
   ax = mad(ax, Fw, thrust / SPEC.m);
   ax = mad(ax, vh, (-qd * SPEC.S * cd) / SPEC.m);
@@ -199,12 +207,12 @@ export const packPlane = (s: Plane): number[] => {
   const r = (x: number, k: number) => Math.round(x * k) / k;
   return [r(s.p[0], 1e3), r(s.p[1], 1e3), r(s.p[2], 1e3), r(s.q[0], 1e6), r(s.q[1], 1e6), r(s.q[2], 1e6), r(s.q[3], 1e6), r(s.v[0], 1e3), r(s.v[1], 1e3), r(s.v[2], 1e3),
     r(s.w[0], 1e4), r(s.w[1], 1e4), r(s.w[2], 1e4), r(s.thr, 100), r(s.eng, 1e3), r(s.ab, 1e3), r(s.gear, 1e3), r(s.flap, 1e3), r(s.brk, 1e3), r(s.fuel, 10), r(s.hp, 10),
-    (s.ground ? 1 : 0) | (s.dead ? 2 : 0) | (s.eject ? 4 : 0), r(s.g, 100), r(s.aoa, 1e3), s.man, r(s.mt, 1e4), s.jet];
+    (s.ground ? 1 : 0) | (s.dead ? 2 : 0) | (s.eject ? 4 : 0), r(s.g, 100), r(s.aoa, 1e3), s.man, r(s.mt, 1e4), s.jet, r(s.pw, 1e3)];
 };
 export function unpackPlane(a: number[], s: Plane = newPlane([0, 0, 0], [0, 0, 0, 1], 0)): Plane {
   s.p = [a[0], a[1], a[2]]; s.q = qnorm([a[3], a[4], a[5], a[6]]); s.v = [a[7], a[8], a[9]]; s.w = [a[10], a[11], a[12]];
   s.thr = a[13]; s.eng = a[14]; s.ab = a[15]; s.gear = a[16]; s.flap = a[17]; s.brk = a[18]; s.fuel = a[19]; s.hp = a[20];
-  s.ground = !!(a[21] & 1); s.dead = !!(a[21] & 2); s.eject = !!(a[21] & 4); s.g = a[22]; s.aoa = a[23]; s.man = a[24] ?? 0; s.mt = a[25] ?? 0; s.jet = a[26] ?? 0;
+  s.ground = !!(a[21] & 1); s.dead = !!(a[21] & 2); s.eject = !!(a[21] & 4); s.g = a[22]; s.aoa = a[23]; s.man = a[24] ?? 0; s.mt = a[25] ?? 0; s.jet = a[26] ?? 0; s.pw = a[27] ?? 0;
   return s;
 }
 export const clonePlane = (s: Plane): Plane => ({ ...s, p: [...s.p], q: [...s.q], v: [...s.v], w: [...s.w] });

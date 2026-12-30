@@ -1,9 +1,10 @@
 // Authoritative match simulation. The online server runs it for real rooms; solo modes run the same class in the browser.
 import { Bot } from './ai.js';
-import { DT, F, Impact, Input, Plane, clonePlane, newPlane, packPlane, step } from './flight.js';
+import { DT, F, Impact, Input, Plane, clonePlane, newPlane, packPlane, step, using } from './flight.js';
 import { Q4, V3, add, clamp, cross, dot, len, mad, mul, norm, qheading, rot, sub } from './math.js';
 import { GameEvent, Phase, PlayerInfo, RoomInfo, Settings, Snap, TICK, cleanSettings } from './protocol.js';
 import { BASE, Terrain } from './terrain.js';
+import { ZONE, zonesOf } from './zones.js';
 import { JETS, jetCode, jetOf, kindOf } from './jets.js';
 import { FIELD, Traffic, guestStand } from './traffic.js';
 
@@ -32,9 +33,10 @@ const r1 = (v: V3, k = 10) => v.map((x) => Math.round(x * k) / k);
 export class Room {
   players: Player[] = []; phase: Phase = 'lobby'; k = 0; left = 0; events: GameEvent[] = []; settings: Settings; dirty = true;
   /** other jets at the air base, in free flight only */ traffic: Traffic | null = null; /** pilots who do not know each other: nobody owns the room */ pub = false;
-  missiles: Missile[] = []; bullets: Bullet[] = []; flares: Flare[] = []; private nid = 1; private pid = 1; max = 2; scores: [number, number] = [0, 0];
+  missiles: Missile[] = []; bullets: Bullet[] = []; flares: Flare[] = []; private nid = 1; private pid = 1; max = 2; scores: [number, number] = [0, 0]; /** who holds each zone, and the exact points */ zones = [0, 0, 0]; private pts: [number, number] = [0, 0]; /** elimination: number of the round, and seconds until the next one starts */ round = 1; private roundT = 0;
   constructor(public code: string, public terrain: Terrain, s: Partial<Settings> = {}) { this.settings = cleanSettings(s); this.refit(); }
   get teams() { return this.settings.mode === 'team'; }
+  get rule() { return this.teams ? this.settings.rule : 'kills'; }
   /** the aircraft as it counts in this match */
   private craft(p: Player | undefined) { const j = p?.jet ?? 0; return this.settings.equal ? jetCode(kindOf(j)) : j; }
   private spec(p: Player | undefined) { return jetOf(this.craft(p)); }
@@ -60,7 +62,7 @@ export class Room {
   private addBot(team: number) { const used = this.players.map((p) => p.name), free = AI_NAMES.filter((n) => !used.includes(n + ' (AI)')); return this.addPlayer(free[Math.floor(Math.random() * free.length)] + ' (AI)', true, team); }
   canStart() { const o = this.humans(); if (this.pub) return o.length > 0; return o.length > 0 && o.every((p) => p.host || p.ready || !p.on) && (this.settings.fill || (this.humans(1).length > 0 && this.humans(2).length > 0)); }
 
-  info(): RoomInfo { return { ...(this.pub ? { pub: true } : {}), code: this.code, phase: this.phase, settings: this.settings, max: this.max, scores: [...this.scores], players: this.players.map(({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping }) => ({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, team, ping })), ...(this.traffic ? { traffic: this.traffic.info() } : {}) }; }
+  info(): RoomInfo { return { ...(this.pub ? { pub: true } : {}), code: this.code, phase: this.phase, settings: this.settings, max: this.max, scores: [...this.scores], players: this.players.map(({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, cap, team, ping }) => ({ id, name, ready, host, bot, on, skin, jet, k, d, dmg, as, ...(cap ? { cap } : {}), team, ping })), ...(this.traffic ? { traffic: this.traffic.info() } : {}) }; }
   get(id: number) { return this.players.find((p) => p.id === id); }
 
   addPlayer(name: string, bot = false, team = 0): Player | null {
@@ -87,8 +89,8 @@ export class Room {
   start() {
     if (this.terrain.map !== this.settings.map) return; // still loading the ground
     if (this.phase !== 'lobby' && this.phase !== 'end') return;
-    if (this.teams) { if (!this.canStart()) return; this.fill(); } this.scores = [0, 0];
-    for (const p of this.players) { p.k = p.d = p.dmg = p.as = 0; if (p.bot && this.settings.foe < 0) p.jet = jetCode(Math.floor(Math.random() * JETS.length)); p.ready = p.bot; this.spawn(p, true); }
+    if (this.teams) { if (!this.canStart()) return; this.fill(); } this.scores = [0, 0]; this.pts = [0, 0]; this.zones = [0, 0, 0]; this.round = 1; this.roundT = 0;
+    for (const p of this.players) { p.k = p.d = p.dmg = p.as = p.cap = 0; if (p.bot && this.settings.foe < 0) p.jet = jetCode(Math.floor(Math.random() * JETS.length)); p.ready = p.bot; this.spawn(p, true); }
     this.missiles = []; this.bullets = []; this.flares = []; this.traffic = this.settings.mode === 'free' && this.settings.traffic > 0 ? new Traffic(this.terrain, this.settings.traffic, 1001) : null;
     this.left = this.settings.mode === 'free' ? 0 : 4; this.setPhase(this.settings.mode === 'free' ? 'live' : 'count');
   }
@@ -139,15 +141,16 @@ export class Room {
     this.k++;
     if (this.phase === 'count') { this.left -= TICK; for (const p of this.players) { if (p.queue.length) { const l = p.queue[p.queue.length - 1]; p.ack = l.seq; p.last = { ...l, f: l.f & (F.GEAR | F.FLAPS) }; p.prevF = l.f; p.queue = []; } } if (this.left <= 0) { this.left = this.settings.minutes * 60; this.setPhase('live'); } return; }
     if (this.phase !== 'live') { for (const p of this.players) { if (p.queue.length) { p.ack = p.queue[p.queue.length - 1].seq; p.queue = []; } if (this.phase === 'end' && p.plane && !p.plane.dead) this.fly(p, { ...p.last, f: 0, p: 0, r: 0, y: 0, t: 70 }); } this.k && this.move(true); return; }
-    if (this.settings.mode !== 'free') { this.left -= TICK; if (this.left <= 0) { this.finish(); return; } }
+    if (this.settings.mode !== 'free') { this.left -= TICK; if (this.left <= 0) { if (this.rule === 'last') { this.left = 0; if (this.roundT <= 0) this.endRound(); } else { this.finish(); return; } } }
+    if (this.rule === 'zones' && this.hold()) return; if (this.rule === 'last' && this.lives()) return;
 
     for (const p of this.players) {
       if (!p.plane) continue;
-      if (p.plane.dead) { if (p.queue.length) { const l = p.queue[p.queue.length - 1]; p.ack = l.seq; p.queue = []; p.last = l; p.prevF = l.f; } p.respawn -= TICK; if (p.respawn <= 0) this.spawn(p); continue; }
+      if (p.plane.dead) { if (p.queue.length) { const l = p.queue[p.queue.length - 1]; p.ack = l.seq; p.queue = []; p.last = l; p.prevF = l.f; } if (this.rule === 'last') continue; p.respawn -= TICK; if (p.respawn <= 0) this.spawn(p); continue; }
       if (p.bot_) {
-        const foe = this.prey(p);
+        let foe = this.prey(p); p.bot_.post = null; if (this.rule === 'zones' && (!foe || len(sub(foe.plane!.p, p.plane.p)) > (p.id % 3 ? 2700 : 1600))) { p.bot_.post = this.post(p); foe = undefined; }
         const inp = p.bot_.think(p.plane, foe ? { p: foe.plane!.p, v: foe.plane!.v, q: foe.plane!.q, dead: false } : null, this.terrain, p.lock, this.missiles.some((m) => m.to === p.id && !m.lost), TICK, this.players.some((q) => !q.bot && q.last.m >= 4));
-        this.fly(p, inp); if (!p.plane.dead) this.fly(p, inp);
+        if (p.plane.pw === 0 && foe && this.wants(p, foe)) inp.f |= F.POWER; this.fly(p, inp); if (!p.plane.dead) this.fly(p, inp);
       } else {
         let n = p.queue.length > 9 ? 3 : 2;
         while (n-- > 0 && !p.plane.dead) {
@@ -191,12 +194,37 @@ export class Room {
   }
   private fly(p: Player, inp: Input) {
     if (p.out > 0) { p.out = Math.max(0, p.out - DT); inp = spun(inp, p.id); }
-    const s = p.plane!, man = s.man; p.last = inp;
+    const s = p.plane!, man = s.man, pw = s.pw; p.last = inp;
     const hit: Impact = step(s, inp, this.terrain, this.settings.weather === 'storm' ? 1 : this.settings.weather === 'overcast' ? 0.35 : 0.12);
+    if (s.pw > 0 && pw === 0) this.power(p);
     if (s.man && !man) for (const m of this.missiles) if (m.to === p.id && !m.lost && len(sub(m.p, s.p)) < 1300 && Math.random() < 0.6) m.lost = true; // a well-timed trick shakes a missile
     if (!s.ground) p.leftGround = true;
     if (hit) { if (hit.kind === 'crash') this.down(p, 'crash'); else { this.events.push({ e: 'touch', id: p.id, vs: Math.round(hit.vs * 10) / 10 }); if (hit.kind === 'belly' && p.leftGround) { s.hp -= 35; if (s.hp <= 0) this.down(p, 'crash'); } } }
   }
+  /** a special ability begins; what lasts longer than a moment asks using() where it matters */
+  private power(p: Player) {
+    const s = p.plane!, J = this.spec(p); this.events.push({ e: 'power', id: p.id }); const shake = () => { for (const m of this.missiles) if (m.to === p.id && !m.lost) { m.lost = true; this.events.push({ e: 'decoy', id: p.id, by: m.by }); } };
+    if (J.power === 'ghost') shake(); else if (J.power === 'storm') { shake(); p.flares = J.flares; p.flrT = 0; p.salvo = 3; p.salvoT = 0; } else if (J.power === 'volley') { p.mis = this.settings.mode === 'free' ? p.mis : J.missiles; p.rl = p.misT = 0; } void s;
+  }
+  /** would a computer pilot use the ability now? */
+  private wants(p: Player, foe: Player) {
+    const s = p.plane!, R = len(sub(foe.plane!.p, s.p)), hot = this.missiles.some((m) => m.to === p.id && !m.lost), lucky = Math.random() < 0.012 + 0.012 * this.settings.bot; if (!lucky) return false;
+    switch (this.spec(p).power) { case 'surge': return R > 1500 || hot; case 'carve': return R < 1200; case 'volley': return p.mis < 2 && R < 4000; case 'focus': return R < 900; case 'storm': return hot; case 'ghost': return hot; case 'repair': return s.hp < 55; }
+  }
+  /** air superiority: flying through a zone takes it, unless an enemy is in there too. True when the match is over. */
+  private hold() {
+    const Z = zonesOf(this.terrain); Z.forEach((z, i) => { const inside = this.players.filter((p) => p.plane && !p.plane.dead && len(sub(p.plane.p, z)) < ZONE.r), p = inside.find((q) => q.team !== this.zones[i]); if (p && inside.every((q) => q.team === p.team)) { this.zones[i] = p.team; p.cap = (p.cap ?? 0) + 1; this.events.push({ e: 'zone', z: i, team: p.team, id: p.id }); this.dirty = true; } });
+    for (const t of [1, 2]) { this.pts[t - 1] = Math.min(this.settings.score, this.pts[t - 1] + ZONE.pay[this.zones.filter((o) => o === t).length] * TICK); this.scores[t - 1] = Math.floor(this.pts[t - 1] + 1e-6); }
+    if (Math.max(...this.scores) >= this.settings.score) { this.finish(); return true; } return false;
+  }
+  /** where a computer pilot goes when nobody is near: a zone his side does not hold, spread over the zones */
+  private post(p: Player): V3 { const Z = zonesOf(this.terrain), open = Z.map((_, i) => i).filter((i) => this.zones[i] !== p.team), l = open.length ? open : [0, 1, 2], near = [...l].sort((a, b) => len(sub(Z[a], p.plane!.p)) - len(sub(Z[b], p.plane!.p))); return Z[p.id % 2 ? near[0] : l[(p.id >> 1) % l.length]]; }
+  /** elimination: a round ends when one side has nobody left in the air. True when the match is over. */
+  private lives() {
+    if (this.roundT > 0) { this.roundT -= TICK; if (this.roundT > 0) return false; if (Math.max(...this.scores) >= this.settings.score) { this.finish(); return true; } this.round++; this.missiles = []; this.bullets = []; this.flares = []; this.left = this.settings.minutes * 60; for (const p of this.players) this.spawn(p, true); this.dirty = true; return false; }
+    const n = [1, 2].map((t) => this.players.filter((p) => p.team === t && p.plane && !p.plane.dead).length); if (!n[0] || !n[1]) this.endRound(); return false;
+  }
+  private endRound() { const v = [1, 2].map((t) => this.players.filter((p) => p.team === t && p.plane && !p.plane.dead).reduce((a, p) => a + 1000 + p.plane!.hp, 0)), win = v[0] === v[1] ? 0 : v[0] > v[1] ? 1 : 2; if (win) this.scores[win - 1]++; this.roundT = 4.5; this.events.push({ e: 'round', win, n: this.round }); this.dirty = true; }
   /** edge-triggered buttons */
   private act(p: Player, q: Input) {
     const e = q.f & ~p.prevF; p.prevF = q.f; const s = p.plane; if (!s || s.dead) return;
@@ -220,14 +248,14 @@ export class Room {
   }
 
   /** how well o sits in p's radar cone (cosine of the angle), or -1 */
-  private cone(p: Player, o: Player | undefined) { const s = p.plane!; if (!o?.plane || o.plane.dead || o.plane.ground || o.safe > 0) return -1; const fw = rot(s.q, [0, 0, -1]), r = sub(o.plane.p, s.p), R = len(r), c = dot(r, fw) / (R || 1); return R < RULES.lockRange && R > 150 && c > RULES.lockCone && this.clear(s.p, o.plane.p) ? c : -1; }
+  private cone(p: Player, o: Player | undefined) { const s = p.plane!; if (!o?.plane || o.plane.dead || o.plane.ground || o.safe > 0 || using(o.plane, 'ghost')) return -1; const fw = rot(s.q, [0, 0, -1]), r = sub(o.plane.p, s.p), R = len(r), c = dot(r, fw) / (R || 1); return R < RULES.lockRange && R > 150 && c > RULES.lockCone && this.clear(s.p, o.plane.p) ? c : -1; }
   private combat(p: Player) {
     const J = this.spec(p), s = p.plane!, fw = rot(s.q, [0, 0, -1]), armed = this.settings.mode !== 'free';
     // seeker
     const inCone = (o: Player | undefined) => this.cone(p, o); if (p.safe > 0) p.safe = p.last.f & F.FIRE ? 0 : p.safe - TICK;
     let t = this.get(p.lockTo), cc = inCone(t); if (t && cc > 0 && this.teams && Math.acos(cc) > 0.12) for (const o of this.players) if (o !== t && this.foes(p, o)) { const c = inCone(o); if (c > 0 && Math.acos(c) < Math.acos(cc) * 0.35) { cc = -1; break; } } /* pointing the nose at somebody else changes the target */
     if (cc < 0) { t = undefined; let best = 0; for (const o of this.players) if (this.foes(p, o)) { const c = inCone(o); if (c > best) { best = c; t = o; } } if (t) { if (t.id !== p.lockTo) p.lock = 0; p.lockTo = t.id; } }
-    if (t && armed && p.mis > 0 && p.rl <= 0) p.lock = Math.min(1, p.lock + (TICK / RULES.lockTime) * J.lock); else { p.lock = Math.max(0, p.lock - TICK * 2); if (p.lock === 0 && !t) p.lockTo = 0; }
+    if (t && armed && p.mis > 0 && p.rl <= 0) p.lock = Math.min(1, p.lock + (TICK / RULES.lockTime) * J.lock * (using(s, 'volley') ? 2.6 : 1)); else { p.lock = Math.max(0, p.lock - TICK * 2); if (p.lock === 0 && !t) p.lockTo = 0; }
     // spares arrive one by one; a full reload brings everything at once
     p.flareCd -= TICK; this.dispense(p); if (p.bot && armed && p.rl <= 0 && p.mis === 0) this.reload(p);
     if (p.rl > 0) { p.rl -= TICK; if (p.rl <= 0) { p.rl = 0; p.mis = armed ? J.missiles : p.mis; p.flares = J.flares; p.misT = p.flrT = 0; } }
@@ -236,15 +264,17 @@ export class Room {
     // cannon
     p.gunT = Math.max(0, p.gunT - 1);
     if (armed && p.last.f & F.FIRE && p.ammo > 0 && !s.ground) {
-      p.ammo--; const sprd = 0.0022, d = norm(add(fw, [(Math.random() - 0.5) * sprd, (Math.random() - 0.5) * sprd, (Math.random() - 0.5) * sprd]));
+      if (!using(s, 'focus')) p.ammo--; const sprd = 0.0022, d = norm(add(fw, [(Math.random() - 0.5) * sprd, (Math.random() - 0.5) * sprd, (Math.random() - 0.5) * sprd]));
       const o = add(s.p, rot(s.q, [0.3, -0.75, -3.6])), v = add(s.v, mul(d, RULES.gunSpeed));
       this.bullets.push({ by: p.id, p: o, v, t: 0, lag: p.bot ? 0 : clamp(this.k - p.view, 0, 11), tm: p.team });
       if (this.k % 2 === 0) this.events.push({ e: 'fire', id: p.id, p: r1(o), d: r1(v, 1), n: 2 });
     }
     // combat zone
     const out = armed && Math.hypot(s.p[0], s.p[2]) > RULES.zone; p.oob = out ? p.oob + TICK : 0; if (p.oob > 15) this.down(p, 'zone');
+    if (using(s, 'repair')) s.hp = Math.min(100, s.hp + TICK * 11);
     if (this.settings.regen && s.hp < 100 && this.k * TICK - p.hurtAt > 10) s.hp = Math.min(100, s.hp + TICK * 4);
   }
+  private shooterHot(id: number) { const s = this.get(id)?.plane; return !!s && using(s, 'focus'); }
   private clear(a: V3, b: V3) { for (let i = 1; i < 12; i++) { const t = i / 12; if (this.terrain.height(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t) > a[1] + (b[1] - a[1]) * t) return false; } return true; }
 
   private move(quiet: boolean) {
@@ -256,7 +286,7 @@ export class Room {
         const h = o.hist.length ? o.hist[Math.max(0, o.hist.length - 1 - b.lag)] : null, c = h ? h.p : o.plane.p; // rewind to what the shooter saw
         const d = sub(p1, b.p), m = sub(c, b.p), u = clamp(dot(m, d) / dot(d, d), 0, 1), q = sub(mad(b.p, d, u), c);
         const l = rot([-o.plane.q[0], -o.plane.q[1], -o.plane.q[2], o.plane.q[3]], q);
-        if ((l[0] / 8.5) ** 2 + (l[1] / 5) ** 2 + (l[2] / 10) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg * this.spec(this.get(b.by)).gun, b.by, 'gun', add(c, q)); break; }
+        if ((l[0] / 8.5) ** 2 + (l[1] / 5) ** 2 + (l[2] / 10) ** 2 < 1) { b.t = 99; this.hurt(o, RULES.gunDmg * this.spec(this.get(b.by)).gun * (this.shooterHot(b.by) ? 1.75 : 1), b.by, 'gun', add(c, q)); break; }
       }
       b.p = p1; if (p1[1] < this.terrain.height(p1[0], p1[2])) b.t = 99;
     }
@@ -285,9 +315,9 @@ export class Room {
   }
   private down(o: Player, how: 'gun' | 'missile' | 'crash' | 'eject' | 'zone' | 'ram') {
     const s = o.plane!; if (s.dead) return; s.dead = true; s.hp = 0; o.respawn = this.teams ? RULES.teamRespawn : RULES.respawn; o.d++; o.lock = o.rl = o.salvo = 0;
-    const by = o.hurtBy && this.k * TICK - o.hurtAt < 12 ? o.hurtBy : 0, a = this.get(by); if (a && a !== o) { a.k++; if (this.teams) { this.scores[a.team - 1]++; for (const [id, d] of o.harm) if (id !== by && d >= 25) { const h = this.get(id); if (h) h.as++; } } }
+    const by = o.hurtBy && this.k * TICK - o.hurtAt < 12 ? o.hurtBy : 0, a = this.get(by); if (a && a !== o) { a.k++; if (this.teams) { if (this.rule === 'kills') this.scores[a.team - 1]++; for (const [id, d] of o.harm) if (id !== by && d >= 25) { const h = this.get(id); if (h) h.as++; } } }
     this.events.push({ e: 'down', id: o.id, by: a && a !== o ? by : 0, how, p: r1(s.p) }); this.dirty = true;
-    if (this.teams ? Math.max(...this.scores) >= this.settings.score : a && this.settings.mode !== 'free' && a.k >= this.settings.score) this.finish();
+    if (this.teams ? this.rule === 'kills' && Math.max(...this.scores) >= this.settings.score : a && this.settings.mode !== 'free' && a.k >= this.settings.score) this.finish();
   }
 
   snapshot(): Snap {
@@ -297,7 +327,7 @@ export class Room {
         const th = (this.players.some((q) => q !== p && q.lockTo === p.id && q.lock > 0.05) ? 1 : 0) | (this.players.some((q) => q !== p && q.lockTo === p.id && q.lock >= 1) ? 2 : 0) | (this.missiles.some((m) => m.to === p.id && !m.lost) ? 4 : 0);
         return [p.id, p.ack, p.ammo, p.mis, p.flares, p.lockTo, Math.round(p.lock * 100) / 100, th, Math.max(0, Math.round(p.respawn * 10) / 10), Math.round(p.oob * 10) / 10, Math.round(p.misT * 100) / 100, Math.round(p.flrT * 100) / 100, p.rl > 0 ? Math.max(0.01, Math.round((1 - p.rl / p.rlMax) * 100) / 100) : 0, Math.round(p.out * 100) / 100, ...packPlane(p.plane!)];
       }),
-      m: this.missiles.map((m) => [m.id, m.by, m.lost ? 0 : m.to, ...r1(m.p), ...r1(m.v)]), f: this.flares.map((f) => [f.id, ...r1(f.p), f.by]), ...(this.traffic && (this.k % 2 === 0 || this.humans().length < 2) ? { b: this.traffic.rows() } : {}),
+      m: this.missiles.map((m) => [m.id, m.by, m.lost ? 0 : m.to, ...r1(m.p), ...r1(m.v)]), f: this.flares.map((f) => [f.id, ...r1(f.p), f.by]), ...(this.rule === 'zones' ? { z: [...this.zones, ...this.scores] } : {}), ...(this.traffic && (this.k % 2 === 0 || this.humans().length < 2) ? { b: this.traffic.rows() } : {}),
     };
   }
 }

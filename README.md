@@ -18,9 +18,9 @@ It is not made by, endorsed by, or connected to any air force. Performance, weap
 
 ## What is in this build
 
-- Solo dogfight against a computer pilot (four levels), free flight from a living air base (other jets taxi, take off and land; friends can join with a code), online 1v1, and team battles of 2 v 2, 3 v 3 or 4 v 4 with friends and computer pilots.
+- Solo dogfight against a computer pilot (four levels), free flight from a living air base (other jets taxi, take off and land; friends can join with a code), online 1v1, and team battles from 2 v 2 to 5 v 5 with strangers, friends and computer pilots: team deathmatch, air superiority (hold two of three zones) and elimination (one life each round).
 - Private rooms with a six-character code, an invitation link and WhatsApp sharing.
-- Eight aircraft shaped after the JF-17, F-16, J-10C, Mirage 5, Typhoon, Su-35, J-20 and F-22 (the last four are bought with credits earned in flight), and three premium jets of our own design, Nightfang, Sunblade and Thunderclaw (real money, once the shop is open: see [docs/SHOP.md](docs/SHOP.md)), each with its own handling, weapons and radar. Four liveries, a working cockpit and five cameras.
+- Eight aircraft shaped after the JF-17, F-16, J-10C, Mirage 5, Typhoon, Su-35, J-20 and F-22 (the last four are bought with credits earned in flight), and three premium jets of our own design, Nightfang, Sunblade and Thunderclaw (real money, once the shop is open: see [docs/SHOP.md](docs/SHOP.md)), each with its own handling, weapons, radar and special ability. Four liveries, a working cockpit and five cameras.
 - Four maps of 49 × 49 km that tile without edges: Karakoram Valley, Ice Wall, Red Dunes and Makran Coast with a port city. Volumetric clouds, five times of day and four kinds of weather.
 - Radio calls from a tower, a ground controller, other traffic and the cockpit warning voice, with subtitles.
 - Play online with strangers: 3 v 3 that starts at once, or 1 v 1 with the next real pilot. Or with friends by link, up to 4 v 4.

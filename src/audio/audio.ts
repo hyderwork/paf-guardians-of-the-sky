@@ -100,6 +100,7 @@ export class Sound {
   /** launcher sounds: 0 starts a full reload, 1 locks one store onto its rail, 2 all done */
   rearm(k: 0 | 1 | 2) { if (k < 2) { if (!this.play(k ? 'rearm1' : 'rearm0', { v: k ? 0.85 : 0.8, rate: 0.95 + Math.random() * 0.1 })) this.shot({ f: 900, f1: 200, t: 0.12, v: 0.5 }); } else { this.play('rearm1', { v: 0.9 }); this.tone(988, 0.07, 0.06, 'triangle', 988, 0.12); this.tone(1319, 0.16, 0.06, 'triangle', 1319, 0.21); } }
   deny() { this.tone(210, 0.07, 0.07, 'square', 190); this.tone(165, 0.1, 0.07, 'square', 150, 0.09); }
+  power() { this.tone(180, 0.5, 0.09, 'sawtooth', 980); this.tone(660, 0.28, 0.05, 'triangle', 1980, 0.12); }
   good() { this.tone(880, 0.06, 0.06, 'triangle'); this.tone(1175, 0.12, 0.06, 'triangle', 1175, 0.08); }
   /** shells or a missile striking your own jet; hp is what is left */
   hitYou(dmg = 6, hp = 50) {

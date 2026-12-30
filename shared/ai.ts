@@ -13,7 +13,7 @@ export interface View { p: V3; v: V3; q: [number, number, number, number]; dead:
 
 /** A computer pilot. It flies through the same control inputs as a human, no hidden physics. */
 export class Bot {
-  t = Math.random() * 10; plan = 0; mode: 'hunt' | 'break' | 'extend' = 'hunt'; side = 1; err: V3 = [0, 0, 0]; flareT = 0; misT = 3; goal: V3 | null = null; sp = 0; sr = 0;
+  t = Math.random() * 10; plan = 0; mode: 'hunt' | 'break' | 'extend' = 'hunt'; side = 1; err: V3 = [0, 0, 0]; flareT = 0; misT = 3; goal: V3 | null = null; /** a place the match sends this pilot to */ post: V3 | null = null; sp = 0; sr = 0;
   constructor(public level: number) {}
 
   think(me: Plane, foe: View | null, terrain: Terrain, lock: number, threat: boolean, dt: number, direct = false): Input {
@@ -38,7 +38,8 @@ export class Bot {
       if (R < L.range && off < 0.02 + 9 / R + L.aim) f |= F.FIRE;
       if (lock >= 1 && this.misT <= 0 && Math.random() < L.mis * dt * 4) { f |= F.MISSILE; this.misT = 7; }
       if (threat && this.flareT <= 0) { this.flareT = 0.6 + Math.random(); if (Math.random() < L.flare) f |= F.FLARE; }
-    } else {
+    } else if (this.post) { want = norm(sub(this.post, me.p)); thr = 1; if (V < 230) f |= F.AB; if (threat && this.flareT <= 0) { this.flareT = 0.6 + Math.random(); if (Math.random() < L.flare) f |= F.FLARE; } }
+    else {
       if (!this.goal || len(sub(this.goal, me.p)) < 1500) { const a = Math.random() * 6.28, x = Math.cos(a) * 5000, z = Math.sin(a) * 7000; this.goal = [x, terrain.height(x, z) + 1200, z]; }
       want = norm(sub(this.goal, me.p)); thr = 0.7;
     }

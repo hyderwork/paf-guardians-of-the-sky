@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { RoomHost, Conn } from '../shared/host.js';
-import { CODE_RE, OpenRoom, PROTOCOL, PubMode, cleanSettings, isPub, pubSettings } from '../shared/protocol.js';
+import { CODE_RE, OpenRoom, PROTOCOL, PubMode, cleanSettings, isPub, pubOf, pubSettings } from '../shared/protocol.js';
 import { loadTerrain } from './terrain-node.js';
 import { Paid, askPaid } from './paid.js';
 
@@ -17,7 +17,7 @@ const run = () => { if (!timer) { next = performance.now(); timer = setInterval(
 const code = () => { for (;;) { const c = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); if (!rooms.has(c)) return c; } };
 
 /** matches any pilot can walk into, the fullest first so that people meet, then the oldest */
-const open = (m?: PubMode): OpenRoom[] => [...rooms.values()].filter((h) => h.open > 0 && (!m || h.room.settings.mode === m)).map((h) => ({ c: h.code, m: h.room.settings.mode as PubMode, h: h.room.humans().length, f: h.open, t: h.created })).sort((a, b) => b.h - a.h || a.t - b.t);
+const open = (m?: PubMode): OpenRoom[] => [...rooms.values()].filter((h) => h.open > 0 && (!m || pubOf(h.room.settings) === m)).map((h) => ({ c: h.code, m: pubOf(h.room.settings), h: h.room.humans().length, f: h.open, t: h.created })).sort((a, b) => b.h - a.h || a.t - b.t);
 
 export function createGameServer(other?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean, paid: Paid = askPaid()): http.Server {
   const server = http.createServer((req, res) => { if (other?.(req, res)) return; res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); res.setHeader('access-control-allow-origin', '*'); let players = 0; for (const h of rooms.values()) players += h.seats.length; res.end(JSON.stringify({ ok: true, game: 'gots', v: PROTOCOL, instance: INSTANCE, region: process.env.VERCEL_REGION ?? 'local', rooms: rooms.size, players, open: open().slice(0, 20) })); });

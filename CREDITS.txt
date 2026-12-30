@@ -55,6 +55,7 @@ OPEN-SOURCE SOFTWARE
   Vite, TypeScript, tsx       MIT / Apache-2.0 / MIT  (build tools)
 
 FONT
+  Figtree, Erik Kennedy, SIL Open Font License 1.1 (via Fontsource)
   Saira Semi Condensed, Omnibus-Type, SIL Open Font License 1.1 (via Fontsource)
 
 METHODS
