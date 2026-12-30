@@ -1,8 +1,10 @@
-// The aircraft. Their place travels in three bits, so there is room for eight. Shapes are modelled on the real types; every number below is invented for play.
+// The aircraft. The first eight are modelled on real types, the premium ones are our own designs. Every number below is invented for play.
+// New jets go to the end of the list: their place is what is saved and sent.
 export interface JetSpec {
   id: string; name: string; short: string; blurb: string;
   turn: number; climb: number; speed: number; accel: number; best: number; // multipliers on the shared flight model; best = tightest-turn speed, m/s
   armor: number; gun: number; missiles: number; lock: number; reload: number; flares: number; /** credits; 0 = everybody has it */ cost: number;
+  /** sold for real money: the paint and the flame that come with it. Never stronger than the best jet for credits, see the tests. */ pay?: { paint: number; flame: number };
 }
 export const JETS: JetSpec[] = [
   { id: 'jf17', name: 'JF-17 Block III', short: 'JF-17', blurb: 'Good at everything. The one to learn on.', turn: 1, climb: 1, speed: 1, accel: 1, best: 165, armor: 1, gun: 1, missiles: 4, lock: 1, reload: 1, flares: 6, cost: 0 },
@@ -13,6 +15,9 @@ export const JETS: JetSpec[] = [
   { id: 'su35', name: 'Su-35', short: 'Su-35', blurb: 'Eight missiles, tough, and it can point its nose anywhere. Slow to lock.', turn: 1.14, climb: 1.05, speed: 1.06, accel: 1.1, best: 155, armor: 1.18, gun: 1.25, missiles: 8, lock: 0.9, reload: 1.15, flares: 7, cost: 4000 },
   { id: 'j20', name: 'J-20', short: 'J-20', blurb: 'Hunts from far away: very fast, with the quickest lock. Stay out of a turning fight.', turn: 0.95, climb: 1.12, speed: 1.17, accel: 1.2, best: 178, armor: 1.05, gun: 1, missiles: 6, lock: 1.6, reload: 0.8, flares: 6, cost: 6000 },
   { id: 'f22', name: 'F-22', short: 'F-22', blurb: 'The king of the sky. Great at everything, and it costs like it.', turn: 1.13, climb: 1.2, speed: 1.15, accel: 1.28, best: 165, armor: 1.08, gun: 1.1, missiles: 6, lock: 1.4, reload: 0.85, flares: 7, cost: 9000 },
+  { id: 'nightfang', name: 'Nightfang', short: 'Nightfang', blurb: 'A silent dark arrowhead without a tail. Quick lock and eight flares, but it cannot take many hits.', turn: 1.06, climb: 1.14, speed: 1.16, accel: 1.24, best: 170, armor: 0.92, gun: 1, missiles: 6, lock: 1.45, reload: 0.88, flares: 8, cost: 0, pay: { paint: 16, flame: 3 } },
+  { id: 'sunblade', name: 'Sunblade', short: 'Sunblade', blurb: 'Wings swept forward for the closest dogfights. Only four missiles and a light skin.', turn: 1.15, climb: 1.16, speed: 1.04, accel: 1.26, best: 158, armor: 0.9, gun: 1.25, missiles: 4, lock: 1.1, reload: 0.9, flares: 6, cost: 0, pay: { paint: 17, flame: 0 } },
+  { id: 'thunderclaw', name: 'Thunderclaw', short: 'Thunderclaw', blurb: 'A flying fortress with eight missiles and heavy cannons. Big, tough and slow to turn.', turn: 0.96, climb: 1.02, speed: 1.1, accel: 1.12, best: 176, armor: 1.28, gun: 1.45, missiles: 8, lock: 0.95, reload: 1.05, flares: 7, cost: 0, pay: { paint: 18, flame: 4 } },
 ];
 /** Parts a pilot can improve, five levels each. `up` is what one level multiplies. */
 export const LEVELS = 5;
@@ -25,13 +30,15 @@ export const PARTS: { id: string; name: string; does: string; up: Partial<Record
 ];
 /**
  * The type of a jet and the levels of its parts travel as one number: type + 8 * (levels in base 6). A plain type is a jet as it left the factory.
+ * Types from the ninth on count above that: every STEP is eight more types, so older versions still read the levels and show one of the first eight.
  * The flight model, the server and the browser all ask jetOf(), so they always fly the same aircraft.
  */
-export const jetCode = (kind: number, lv: number[] = []) => kind + 8 * PARTS.reduce((a, _, i) => a + Math.max(0, Math.min(LEVELS, lv[i] | 0)) * (LEVELS + 1) ** i, 0);
-export const kindOf = (code: number | undefined) => { const k = (code ?? 0) & 7; return k < JETS.length ? k : 0; };
-export const partsOf = (code: number) => PARTS.map((_, i) => Math.floor((code >> 3) / (LEVELS + 1) ** i) % (LEVELS + 1));
+const STEP = 8 * (LEVELS + 1) ** PARTS.length;
+export const jetCode = (kind: number, lv: number[] = []) => (kind & 7) + STEP * (kind >> 3) + 8 * PARTS.reduce((a, _, i) => a + Math.max(0, Math.min(LEVELS, lv[i] | 0)) * (LEVELS + 1) ** i, 0);
+export const kindOf = (code: number | undefined) => { const c = code ?? 0, k = (c & 7) + 8 * Math.floor(c / STEP); return k < JETS.length ? k : 0; };
+export const partsOf = (code: number) => PARTS.map((_, i) => Math.floor(((code % STEP) >> 3) / (LEVELS + 1) ** i) % (LEVELS + 1));
 const made = new Map<number, JetSpec>();
 export function jetOf(code: number | undefined): JetSpec {
-  const c = code ?? 0, k = JETS[kindOf(c)]; if (c < 8) return k; let j = made.get(c); if (j) return j;
+  const c = code ?? 0, k = JETS[kindOf(c)]; if (c % STEP < 8) return k; let j = made.get(c); if (j) return j;
   j = { ...k }; partsOf(c).forEach((n, i) => { for (const [f, u] of Object.entries(PARTS[i].up) as [keyof typeof PARTS[0]['up'], number][]) j![f] *= 1 + u * n; }); if (made.size > 500) made.clear(); made.set(c, j); return j;
 }

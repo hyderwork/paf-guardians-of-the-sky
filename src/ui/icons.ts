@@ -1,5 +1,6 @@
 /** Line icons drawn for this game. One weight, round ends, 24 unit grid. */
 const P: Record<string, string> = {
+  star: '<path d="M12 3.200l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 17l-5.400 2.900 1.100-6.100-4.500-4.200 6.100-.8z"/>',
   gun: '<circle cx="12" cy="12" r="6.2"/><path d="M12 2.8v5M12 16.2v5M2.8 12h5M16.2 12h5"/><circle cx="12" cy="12" r=".7" fill="currentColor"/>',
   missile: '<path d="M19.6 4.4c-3.6-.4-6.2.7-8.3 2.8l-5 5 5.5 5.5 5-5c2.1-2.1 3.2-4.7 2.8-8.3z"/><path d="M8.6 9.9 5 10.3 3 12.6l3.3.6M14.1 15.4l-.4 3.6-2.3 2-.6-3.3M6.2 17.8 3.4 20.6"/>',
   flare: '<path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4M5.5 5.5l2.7 2.7M15.8 15.8l2.7 2.7M18.5 5.5l-2.7 2.7M8.2 15.8l-2.7 2.7"/><circle cx="12" cy="12" r="2.3"/>',

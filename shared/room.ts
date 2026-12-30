@@ -4,7 +4,7 @@ import { DT, F, Impact, Input, Plane, clonePlane, newPlane, packPlane, step } fr
 import { Q4, V3, add, clamp, cross, dot, len, mad, mul, norm, qheading, rot, sub } from './math.js';
 import { GameEvent, Phase, PlayerInfo, RoomInfo, Settings, Snap, TICK, cleanSettings } from './protocol.js';
 import { BASE, Terrain } from './terrain.js';
-import { JETS, jetOf, kindOf } from './jets.js';
+import { JETS, jetCode, jetOf, kindOf } from './jets.js';
 import { FIELD, Traffic, guestStand } from './traffic.js';
 
 /** seconds a full reload keeps the missiles offline */
@@ -36,7 +36,7 @@ export class Room {
   constructor(public code: string, public terrain: Terrain, s: Partial<Settings> = {}) { this.settings = cleanSettings(s); this.refit(); }
   get teams() { return this.settings.mode === 'team'; }
   /** the aircraft as it counts in this match */
-  private craft(p: Player | undefined) { const j = p?.jet ?? 0; return this.settings.equal ? kindOf(j) : j; }
+  private craft(p: Player | undefined) { const j = p?.jet ?? 0; return this.settings.equal ? jetCode(kindOf(j)) : j; }
   private spec(p: Player | undefined) { return jetOf(this.craft(p)); }
   /** is o somebody p may shoot at? */
   foes(p: Player, o: Player) { return o !== p && (!this.teams || o.team !== p.team); }
@@ -69,7 +69,7 @@ export class Room {
     else if (this.players.length >= this.max) return null;
     const used = this.players.map((p) => p.skin); let skin = 0; while (used.includes(skin)) skin++; if (this.teams && bot) skin = team;
     const p: Player = {
-      id: this.pid++, name, ready: bot, host: !this.pub && !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, jet: bot ? (this.settings.foe >= 0 ? this.settings.foe : Math.floor(Math.random() * JETS.length)) : 0, k: 0, d: 0, dmg: 0, as: 0, team, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
+      id: this.pid++, name, ready: bot, host: !this.pub && !this.players.some((q) => q.host), bot, on: true, skin: skin % 4, jet: bot ? jetCode(this.settings.foe >= 0 ? this.settings.foe : Math.floor(Math.random() * JETS.length)) : 0, k: 0, d: 0, dmg: 0, as: 0, team, ping: 0, plane: null, queue: [], last: idle(), ack: 0, bucket: 20, view: 0,
       ammo: 0, mis: 0, flares: 0, misT: 0, flrT: 0, rl: 0, rlMax: 0, salvo: 0, salvoT: 0, flareCd: 0, gunT: 0, lock: 0, lockTo: 0, respawn: 0, oob: 0, prevF: 0, out: 0, bumpT: 0, hist: [], starve: 0, hurtBy: 0, hurtAt: -1e9, bot_: bot ? new Bot(this.settings.bot) : null, gone: 0, leftGround: false, safe: 0, tgt: 0, tgtT: 0, harm: new Map(),
     };
     if (bot) p.host = false;
@@ -88,7 +88,7 @@ export class Room {
     if (this.terrain.map !== this.settings.map) return; // still loading the ground
     if (this.phase !== 'lobby' && this.phase !== 'end') return;
     if (this.teams) { if (!this.canStart()) return; this.fill(); } this.scores = [0, 0];
-    for (const p of this.players) { p.k = p.d = p.dmg = p.as = 0; if (p.bot && this.settings.foe < 0) p.jet = Math.floor(Math.random() * JETS.length); p.ready = p.bot; this.spawn(p, true); }
+    for (const p of this.players) { p.k = p.d = p.dmg = p.as = 0; if (p.bot && this.settings.foe < 0) p.jet = jetCode(Math.floor(Math.random() * JETS.length)); p.ready = p.bot; this.spawn(p, true); }
     this.missiles = []; this.bullets = []; this.flares = []; this.traffic = this.settings.mode === 'free' && this.settings.traffic > 0 ? new Traffic(this.terrain, this.settings.traffic, 1001) : null;
     this.left = this.settings.mode === 'free' ? 0 : 4; this.setPhase(this.settings.mode === 'free' ? 'live' : 'count');
   }

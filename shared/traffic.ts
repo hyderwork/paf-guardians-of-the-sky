@@ -3,7 +3,7 @@
 import { Q4, V3, clamp, lerp, qaxis, qmul, qnorm, smooth } from './math.js';
 import { GEAR_H, Plane, newPlane } from './flight.js';
 import { BASE, Terrain } from './terrain.js';
-import { JETS } from './jets.js';
+import { JETS, jetCode } from './jets.js';
 
 /** taxiway Alpha runs beside the runway, two links lead to the apron, and traffic only ever moves one way round */
 export const FIELD = { alpha: 180, lane: 300, outLink: 300, inLink: -120, hold: 60, end: 1420, line: 1330, stands: [-90, -40, 10, 60, 110, 160], guests: [215, 262, 309, 356, 403, 450, -175, -222], standX: 430 };
@@ -48,7 +48,7 @@ export class Traffic {
     this.south = terrain.map === 'desert'; // hills close the southern approach there, so everybody lands from the north
     const high = (s: number) => { let m = 0; for (let z = -8500; z <= 5200; z += 200) if (this.south ? z < 1600 : z > -4400) m = Math.max(m, terrain.height(s * 2600, z)); return m; }; this.side = high(-1) <= high(1) ? -1 : 1; this.T = this.tracks();
     // the day is already under way when you arrive
-    const st: [Phase, number][] = [['out', 0.6], ['app', 0.45], ['park', 16], ['lap', 0.5], ['park', 60], ['park', 100]]; for (let i = 0; i < Math.min(n, NAMES.length); i++) { const [ph, k] = st[i], j: Jet = { id: firstId + i, name: NAMES[i], jet: Math.floor(this.rnd() * JETS.length), skin: LOOKS[i], stand: i, ph: 'park', t: 0, laps: 0, tr: this.T.line, s: 0, i: 0, v: 0, plane: newPlane([0, 0, 0], [0, 0, 0, 1], 0, true), pitch: 0, bank: 0, wait: i * 0.7 }; j.plane.jet = j.jet; this.jets.push(j); if (ph === 'park') this.park(j, k); else { this.go(j, ph); j.s = j.tr.len * k; if (ph !== 'out') { j.plane.gear = 0; } j.i = j.tr.find(j.s); j.v = j.tr.v[j.i]; } this.place(j, 0); }
+    const st: [Phase, number][] = [['out', 0.6], ['app', 0.45], ['park', 16], ['lap', 0.5], ['park', 60], ['park', 100]]; for (let i = 0; i < Math.min(n, NAMES.length); i++) { const [ph, k] = st[i], j: Jet = { id: firstId + i, name: NAMES[i], jet: jetCode(Math.floor(this.rnd() * JETS.length)), skin: LOOKS[i], stand: i, ph: 'park', t: 0, laps: 0, tr: this.T.line, s: 0, i: 0, v: 0, plane: newPlane([0, 0, 0], [0, 0, 0, 1], 0, true), pitch: 0, bank: 0, wait: i * 0.7 }; j.plane.jet = j.jet; this.jets.push(j); if (ph === 'park') this.park(j, k); else { this.go(j, ph); j.s = j.tr.len * k; if (ph !== 'out') { j.plane.gear = 0; } j.i = j.tr.find(j.s); j.v = j.tr.v[j.i]; } this.place(j, 0); }
   }
   private tracks() {
     const F = FIELD, X = this.side * 2600, S = this.south, g = (...c: [number, number, number, number][]): Corner[] => c.map(([x, z, r, v]) => ({ x, z, r, v }));

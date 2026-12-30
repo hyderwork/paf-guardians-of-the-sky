@@ -10,20 +10,22 @@ import { getMap } from './render/maps';
 import { MAPS, MAP_IDS, MapId } from '../shared/maps';
 import { JETS, kindOf, partsOf } from '../shared/jets';
 import { Voice } from './game/voice';
-import { balance, cleanGarage, fitted, lookOf, mergeGarage, newGarage, pay } from '../shared/garage';
-import { credits as coins, hangar, hangarTab } from './ui/hangar';
+import { balance, cleanGarage, fitted, lookOf, mergeGarage, newGarage, owns, pay } from '../shared/garage';
+import { credits as coins, hangar, hangarShop, hangarTab } from './ui/hangar';
 import { Hud } from './ui/hud';
 import { Attract } from './ui/attract';
 import { mountTouch } from './ui/touch';
 import { CAMS, Game } from './game/game';
 import { Controls } from './game/input';
 import { DEF, KEYS, guessQuality, isTouch, load, save } from './game/settings';
-import { Link, createOnline, joinOnline, localLink, peek, quickLink } from './game/link';
+import { Link, Look, createOnline, joinOnline, localLink, peek, quickLink } from './game/link';
 import { flagOf, flagPic } from '../shared/flags';
 import { Sound } from './audio/audio';
 import { Gyro } from './game/gyro';
 import { APK, APP_LINK, SITE, appFor, hookApp, native } from './native';
 import { Account, Provider, rank, LABEL } from './account';
+import { paidKinds } from '../shared/shop';
+import { openShop } from './shop';
 import { Loading } from './ui/loading';
 import { Updater, VERSION } from './update';
 import { icon, tap } from './ui/icons';
@@ -65,9 +67,17 @@ const TIMES: [number, string][] = [[6.6, 'Sunrise'], [11, 'Midday'], [16.6, 'Gol
 const envRows = (s: Settings, ro = false) => `<label>Time of day</label>${seg('time', TIMES, s.time, ro)}<label>Weather</label>${seg('weather', WXS, s.weather, ro)}`;
 const bindSeg = (e: HTMLElement, f: (k: string, v: any) => void) => on(e, '.seg button[data-v]', (b) => { const p = b.parentElement!; p.querySelectorAll('button').forEach((q) => q.classList.toggle('on', q === b)); f(p.dataset.k!, JSON.parse(b.dataset.v!)); });
 
-const look = () => fitted(prefs.garage, prefs.jet);
+const look = (): Look => ({ ...fitted(prefs.garage, prefs.jet), ...(JETS[prefs.jet].pay ? { pass: () => acc.pass() } : {}) });
 const acc = new Account(); acc.onchange = () => { if (scr === 'acc') account(); else if (scr === 'menu') menuName(); };
-acc.onload = (p) => { if (p.name) { prefs.name = p.name;  { const a = prefs.garage, b = p.garage ? cleanGarage(p.garage) : newGarage(p.skin); if (!p.garage) b.earned += 100 * p.matches + 150 * p.wins + 40 * p.kills; /* flown before there were credits */ Object.assign(a, p.garage ? mergeGarage(b, a) : mergeGarage(a, b)); acc.saveGarage(a); prefs.jet = a.owned.includes(p.jet) ? p.jet : 0; } save(prefs); if (att) { att.setJet(prefs.jet); att.setSkin(look().skin); } if (scr === 'menu') menuName(); } else { acc.saveGarage(prefs.garage); void acc.save({ name: prefs.name, jet: prefs.jet, skin: prefs.garage.jets[prefs.jet].paint }); } };
+acc.onload = (p) => { if (p.name) { prefs.name = p.name;  { const a = prefs.garage, b = p.garage ? cleanGarage(p.garage) : newGarage(p.skin); if (!p.garage) b.earned += 100 * p.matches + 150 * p.wins + 40 * p.kills; /* flown before there were credits */ const had = a.paid; Object.assign(a, p.garage ? mergeGarage(b, a) : mergeGarage(a, b)); a.paid = acc.paid ? paidKinds(acc.paid) : had; /* never from the saved garage, which a page could change */ acc.saveGarage(a); prefs.jet = owns(a, p.jet) ? p.jet : 0; } save(prefs); if (att) { att.setJet(prefs.jet); att.setSkin(look().skin); } if (scr === 'menu') menuName(); } else { acc.saveGarage(prefs.garage); void acc.save({ name: prefs.name, jet: prefs.jet, skin: prefs.garage.jets[prefs.jet].paint }); } };
+/** jets for real money: what the account service says is what counts */
+acc.onpaid = (l) => { const g = prefs.garage, now = paidKinds(l); if (now.join() === g.paid.join()) return; g.paid = now; if (!owns(g, prefs.jet)) { prefs.jet = 0; if (att && scr !== 'skin') { att.setJet(0); att.setSkin(look().skin); } } save(prefs); if (scr === 'skin') livery(hangBack); else if (scr === 'menu') menuName(); };
+let hangBack: () => void = () => menu(), buyWait = -1;
+function buyJet(kind: number) {
+  if (!acc.user) { account('Sign in, then open the hangar again to buy the jet.'); return; }
+  const id = JETS[kind].id; openShop(id, acc.user.id); buyWait = kind; livery(hangBack);
+  void acc.expect(id).then((got) => { if (buyWait === kind) buyWait = -1; if (!got) { if (scr === 'skin') livery(hangBack); return; } tap(22); toast(`The ${JETS[kind].name} is yours`); if (scr === 'skin') { hangarShop(-1); prefs.jet = kind; att.setJet(kind); att.setSkin(look().skin); save(prefs); keepProfile(); livery(hangBack); } });
+}
 const keepProfile = () => { game?.radio.crew(prefs.name, []); void acc.save({ name: prefs.name, jet: prefs.jet, skin: prefs.garage.jets[prefs.jet].paint }); acc.saveGarage(prefs.garage); };
 /** Updates of the installed app: a card in the menu, and once for each version the page with what is new. */
 const ota = new Updater(); let upSeen = ''; const mb = (n: number) => (n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : n ? 'under 0.1 MB' : '');
@@ -92,7 +102,7 @@ function account(note = '') {
   const u = acc.user, m = acc.me, R = rank(m.kills), foot = `<p class="lead small">Signing in is optional. We keep your name and email for the sign-in, plus your callsign, jet and results. <a href="${SITE}privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>`;
   const e = screen('acc', 'dim', u ? `<button class="back">← Menu</button><div class="card"><div class="av">${esc((prefs.name || '?')[0].toUpperCase())}</div><div><h2>${esc(prefs.name)}</h2><p class="lead">${R.name} · signed in with ${LABEL[u.via] ?? 'your account'} as ${esc(u.label)}</p></div></div><div class="lvl"><i style="--v:${Math.round(R.part * 100)}%"></i></div><p class="lead small">${R.next ? `${R.left} more ${R.left === 1 ? 'kill' : 'kills'} to ${R.next}` : 'Highest rank reached'}</p><div class="nums">${([['Matches', m.matches], ['Wins', m.wins], ['Kills', m.kills], ['Losses', m.losses]] as const).map(([l, v]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>${note ? `<p class="lead warn">${note}</p>` : ''}<div class="row" style="margin-top:14px"><button class="alt" data-out>Sign out</button><button class="alt red" data-del>Delete account</button></div>${foot}`
     : `<button class="back">← Menu</button><h2>Your pilot account</h2><p class="lead">Keep your rank, results, callsign and jet, on any phone or computer.</p><div class="prov">${Account.providers.map((p) => `<button class="${p}" data-p="${p}" ${acc.busy ? 'disabled' : ''}>${LOGO[p]}<span>Continue with ${LABEL[p]}</span></button>`).join('')}</div>${acc.busy ? '<p class="lead">Waiting for the sign-in window.</p>' : note ? `<p class="lead warn">${note}</p>` : ''}${foot}`);
-  on(e, '.back', menu); on(e, '[data-p]', async (b) => { const n = await acc.signIn(b.dataset.p as Provider); if (scr === 'acc') account(n); }); on(e, '[data-out]', () => void acc.signOut()); on(e, '[data-del]', () => { const q = screen('del', 'dim', `<h2 style="margin-top:auto">Delete this account?</h2><p class="lead">Your rank, results and saved callsign are removed for good. This cannot be undone. You can still play as a guest.</p><div class="row" style="margin-bottom:auto"><button class="go" data-no>Keep my account</button><button class="alt red" data-yes>Delete for good</button></div>`); on(q, '[data-no]', () => account()); on(q, '[data-yes]', async () => { const n = await acc.remove(); if (!n) toast('Account deleted'); account(n); }); });
+  on(e, '.back', menu); on(e, '[data-p]', async (b) => { const n = await acc.signIn(b.dataset.p as Provider); if (scr === 'acc') account(n); }); on(e, '[data-out]', () => void acc.signOut()); on(e, '[data-del]', () => { const q = screen('del', 'dim', `<h2 style="margin-top:auto">Delete this account?</h2><p class="lead">Your rank, results and saved callsign are removed for good. This cannot be undone.${prefs.garage.paid.length ? ' <b>The premium jets you paid for go too, and cannot come back.</b>' : ''} You can still play as a guest.</p><div class="row" style="margin-bottom:auto"><button class="go" data-no>Keep my account</button><button class="alt red" data-yes>Delete for good</button></div>`); on(q, '[data-no]', () => account()); on(q, '[data-yes]', async () => { const n = await acc.remove(); if (!n) toast('Account deleted'); account(n); }); });
 }
 const loading = new Loading(); let mapK = 0; let mapWant: MapId | '' = ''; let mapLoad: Promise<void> = Promise.resolve();
 /** fetch a map and put it under the menu. Safe to call often; only the last choice wins. */
@@ -157,8 +167,8 @@ function controls(back: () => void, go = '') {
 /** full loading screen while the ground of the coming flight is not there yet */
 function cover(m: MapId) { if (loading.shown || (stage.T.map === m && !mapWant)) return; loading.open(m, `Loading ${MAPS[m].name}`); loading.set(mapK * 0.85); }
 function startLocal(s: Partial<Settings>, bot?: string, mine = look()) { if (prefs.seenCtl < 3) { controls(() => startLocal(s, bot, mine), 'Start'); return; } void ready(); const go = useMap(s.map ?? 'valley'); cover(s.map ?? 'valley'); void go.then(() => { if (stage.T.map !== (s.map ?? 'valley')) return; hide(); game.attach(localLink(stage.T, prefs.name, s, mine, bot)); }); }
-function livery(back: () => void) {
-  hangar({ screen, prefs, att, toast, ...(game.link ? {} : { trial: (k: number) => { att.setJet(prefs.jet); att.setSkin(look().skin); startLocal({ ...DEFAULTS, mode: 'free', start: 'air', traffic: 3, map: stage.T.map as MapId }, undefined, fitted(prefs.garage, k)); toast(`Test flight: ${JETS[k].name}`); } }), buzz: () => { tap(22); snd.pass(0.7, 0.3, 0.5); }, back: () => back(), changed: () => { const f = look(); game.send({ t: 'skin', s: f.skin }); game.send({ t: 'jet', j: f.jet }); keepProfile(); save(prefs); } });
+function livery(back: () => void) { hangBack = back;
+  hangar({ buy: buyJet, buying: () => (!acc.user ? 'guest' : buyWait >= 0 ? 'wait' : ''), screen, prefs, att, toast, ...(game.link ? {} : { trial: (k: number) => { att.setJet(prefs.jet); att.setSkin(look().skin); startLocal({ ...DEFAULTS, mode: 'free', start: 'air', traffic: 3, map: stage.T.map as MapId }, undefined, fitted(prefs.garage, k)); toast(`Test flight: ${JETS[k].name}`); } }), buzz: () => { tap(22); snd.pass(0.7, 0.3, 0.5); }, back: () => back(), changed: () => { const f = look(); game.send({ t: 'skin', s: f.skin }); if (f.pass) void f.pass().then((pass) => game.send({ t: 'jet', j: f.jet, pass })); else game.send({ t: 'jet', j: f.jet }); keepProfile(); save(prefs); } });
 }
 const lab = (k: string, l: string) => (prefs.easy ? ({ down: 'Climb', up: 'Dive', left: 'Turn left', right: 'Turn right', yawL: 'Barrel roll left', yawR: 'Barrel roll right', thrUp: 'Boost (hold)', thrDn: 'Brake (hold)', thrDn2: 'Brake (alt)', ab: 'Boost (alt)', brake: 'Brake (alt)', missile: 'Missile (also right mouse)', target: 'Next target', fire: 'Cannon (also left mouse)' } as Record<string, string>)[k] ?? l : l);
 const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'L Shift').replace('ControlLeft', 'L Ctrl').replace('Backquote', '`').replace(/^Arrow/, 'Arrow ');
@@ -292,6 +302,7 @@ async function boot() {
     stage = new Stage($('gl') as HTMLCanvasElement, T); if (!PRESETS[prefs.quality]) { prefs.quality = guessQuality(stage.gpu); save(prefs); } await stage.build(curQ(), (k, s) => step(0.5 + k * 0.45, s)); stage.pipe.cloudsOn = prefs.clouds; stage.env({ time: 16.6, weather: 'scattered' }); hud = new Hud($('hud') as HTMLCanvasElement); hud.resize(1); ctl = new Controls($('gl'), prefs); att = new Attract(stage, stage.q.tex, prefs.jet); att.setSkin(look().skin);
     let lastRoom = ''; game = new Game(stage, hud, ctl, snd, prefs, {
       room: (r, me) => { if (r.settings.map !== stage.T.map || (mapWant && mapWant !== r.settings.map)) void useMap(r.settings.map); if (r.phase === 'live' || r.phase === 'count') cover(r.settings.map); const sig = JSON.stringify(r.players.map((p) => ({ ...p, ping: 0 }))) + JSON.stringify(r.settings) + r.phase; if (sig === lastRoom && scr !== 'wait') return; lastRoom = sig; if (r.phase === 'lobby' && r.settings.mode === 'free') { game.send({ t: 'start' }); lastRoom = ''; return; } if (r.phase === 'lobby' && r.pub) { if (r.settings.mode === 'duel' && r.players.length < 2) seek(r); att.show(true); return; } if (r.phase === 'lobby') { const sub = scr === 'skin' || scr === 'ctl' || scr === 'fshelp'; if (!sub) { lobby(r, me); setPlay(false); } att.show(true); } else if (r.phase === 'end') { if (scr !== 'skin') results(r, me); } else if (scr === 'lobby' || scr === 'wait' || scr === 'seek' || scr === 'end' || scr === 'skin' || scr === 'ctl') enter(); },
+      nojet: (k) => toast(`The ${JETS[k].name} could not be checked, so you fly the ${JETS[0].short}. Sign in, then pick it again`),
       phase: (p, w) => { if (p === 'end') { winner = w; lastPay = 0; endAt = performance.now(); { const me = game.info?.players.find((q) => q.id === game.me); if (me && game.mode !== 'free' && game.info!.players.length > 1) { lastPay = pay(!!w && w === (game.teams ? me.team : me.id), me.k); prefs.garage.earned += lastPay; save(prefs); acc.saveGarage(prefs.garage); } if (me && game.mode !== 'free' && game.info!.players.length > 1) void acc.record({ win: !!w && w === (game.teams ? me.team : me.id), kills: me.k, losses: me.d }); } setPlay(false); snd.silence(); if (game.info) results(game.info, game.me); } else if (p === 'count' || (p === 'live' && !ctl.active && !game.paused)) { enter(); if (game.mode === 'free' && game.link?.via !== 'local') setTimeout(() => toast(`Room code ${game.link?.code}. Friends can join at any time. MENU shows it again`), 1500); } else if (p === 'lobby') { snd.silence(); setPlay(false); } },
       chat: (n, m, id, team) => { if (!n && scr === 'seek') return; chatLog.push({ n, m, t: performance.now(), team, id }); if (chatLog.length > 60) chatLog.shift(); if (n && id !== game.me) { snd.hover(); if (touch && document.body.classList.contains('play')) tap(12); } if (game.link?.via !== 'local') chatUi(); },
       state: (s, why) => { document.getElementById('net')?.remove(); if (s === 'retry') { const d = document.createElement('div'); d.id = 'net'; d.textContent = 'Connection lost. Reconnecting'; ui.append(d); } else if (s === 'lost') { const m = ERR[why ?? ''] ?? ERR.NETWORK; snd.silence(); game.detach(); setPlay(false); const e = screen('lost', 'dim', `<h2 style="margin-top:auto">Match ended</h2><p class="lead">${m}</p><div class="row"><button class="go">Main menu</button></div>`); on(e, '.go', menu); } }, toast,

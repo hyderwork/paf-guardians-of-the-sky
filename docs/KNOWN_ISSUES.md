@@ -1,7 +1,8 @@
 # Known issues and limits
 
 - **It does not look like Unreal Engine 5.** It is a strong browser renderer: no ray tracing, no screen-space reflections, and terrain detail comes from generated textures.
-- The eight jets are modelled from general knowledge of their shapes, not from measured drawings. Small proportions will be off. All of them share one cockpit layout. Their performance numbers are invented for play.
+- **The premium jets cannot be bought yet.** The shop is built and tested with a stand-in for the payment service, never with a real payment. What is missing is in `docs/SHOP.md`.
+- The eight real types are modelled from general knowledge of their shapes, not from measured drawings. Small proportions will be off. All of them share one cockpit layout. Their performance numbers are invented for play.
 - **Radio voices are computer-generated** (Kokoro-82M). A few lines are Urdu spoken by a voice that was not made for Urdu, so the accent is off.
 - Online matches with strangers live in the memory of one server copy. If the host runs two copies, two people can wait on different ones for up to ten seconds before the game brings them together.
 - The word filter in matches with strangers only knows common English and Roman Urdu words.

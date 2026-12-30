@@ -21,6 +21,7 @@ const APP_BACK = 'guardianssky://login';
  */
 export class Account {
   user: { id: string; label: string; via: string } | null = null; me: Profile = { ...EMPTY }; busy = false; ready = false; onchange: () => void = () => {}; onload: (p: Profile) => void = () => {};
+  /** what this account bought for real money, as names of jets; null until the service has answered */ paid: string[] | null = null; onpaid: (l: string[]) => void = () => {};
   private s: SupabaseClient | null = null; private u: User | null = null; private boot: Promise<void> | null = null; private answer: ((q: string | null) => void) | null = null;
   static get on() { return !!conf(); }
   static get providers() { return PROVIDERS; }
@@ -33,11 +34,18 @@ export class Account {
     })().catch((e) => { console.warn('accounts', e); this.boot = null; }));
   }
   private async set(u: User | null) {
-    this.u = u; if (u) await this.load(); else this.me = { ...EMPTY }; if (this.u !== u) return; // signed out again meanwhile
+    this.u = u; this.paid = null; if (u) await this.load(); else { this.me = { ...EMPTY }; if (this.ready) { this.paid = []; this.onpaid([]); } } if (this.u !== u) return; // signed out again meanwhile
     this.user = u ? { id: u.id, label: String(u.user_metadata?.full_name || u.user_metadata?.name || u.email || 'Pilot'), via: String(u.app_metadata?.provider ?? '') } : null; this.onchange();
   }
   private take(d: any) { if (!d) return; const m: any = { ...EMPTY }; for (const k of Object.keys(EMPTY)) if (d[k] !== undefined && d[k] !== null) m[k] = d[k]; this.me = m; }
-  private async load() { this.me = { ...EMPTY }; const { data, error } = await this.s!.from('players').select('name,jet,skin,matches,wins,kills,losses,garage').maybeSingle(); if (error) { console.warn('profile', error.message); return; } this.take(data); this.onload(this.me); }
+  private async load() { this.me = { ...EMPTY }; const { data, error } = await this.s!.from('players').select('name,jet,skin,matches,wins,kills,losses,garage').maybeSingle(); if (error) { console.warn('profile', error.message); return; } this.take(data); await this.bought(); this.onload(this.me); }
+  /** asks what was bought. A failed question changes nothing, so a bad connection never takes a jet away. */
+  async bought(): Promise<string[] | null> { const u = this.u; if (!u || !this.s) return null; const { data, error } = await this.s.from('purchases').select('item').is('refunded', null); if (error) { console.warn('purchases', error.message); return null; } if (this.u !== u) return null; const l = (data as any[]).map((x) => String(x.item)); this.paid = l; this.onpaid(l); return l; }
+  /** after the payment page was opened: looks every few seconds until the jet arrives */
+  async expect(item: string, ms = 15 * 60e3): Promise<boolean> { const me = ++this.wt, end = Date.now() + ms; while (Date.now() < end && me === this.wt && this.u) { await new Promise((r) => setTimeout(r, 4000)); if (document.visibilityState === 'visible' && (await this.bought())?.includes(item)) return true; } return false; }
+  private wt = 0;
+  /** the sign-in as the game server can check it */
+  async pass(): Promise<string> { try { return (await this.s?.auth.getSession())?.data.session?.access_token ?? ''; } catch { return ''; } }
   /** waits for the sign-in page to send its answer; coming back to the game without one means the player gave up */
   private wait(): Promise<string | null> { return new Promise((res) => { let t: any = 0; const end = (q: string | null) => { this.answer = null; clearTimeout(t); removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); res(q); }, back = () => { if (document.visibilityState !== 'visible') return; clearTimeout(t); t = setTimeout(() => end(null), 4000); }; this.answer = end; setTimeout(() => { if (this.answer === end) { addEventListener('focus', back); document.addEventListener('visibilitychange', back); } }, 1200); }); }
   /** returns a message for the player, or nothing when it worked */

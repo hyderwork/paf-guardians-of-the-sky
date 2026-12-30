@@ -6,7 +6,7 @@ import { ejectView, type Flight } from '../render/eject';
 import { Wrecks } from '../render/wreck';
 import { FRAMES } from '../render/frames';
 import { Wakes } from '../render/wake';
-import { JETS, jetOf, kindOf } from '../../shared/jets';
+import { JETS, jetOf, jetCode, kindOf } from '../../shared/jets';
 import { FLAMES, lookOf } from '../../shared/garage';
 import { MAPS } from '../../shared/maps';
 import { Radio } from '../audio/radio';
@@ -37,7 +37,7 @@ interface Mis { id: number; by: number; to: number; p: THREE.Vector3; v: THREE.V
 export const smartScale = (d: number) => 1 + clamp((d - 90) / 450, 0, 1) * 1.8;
 export const CAMS = ['Cockpit', 'Chase', 'Wide chase', 'Wing', 'Fly-by'];
 const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch {} };
-export interface GameHooks { room(r: RoomInfo, me: number): void; phase(p: string, win: number | undefined): void; chat(name: string, msg: string, id: number, team: boolean): void; state(s: string, why?: string): void; toast(s: string): void }
+export interface GameHooks { room(r: RoomInfo, me: number): void; phase(p: string, win: number | undefined): void; chat(name: string, msg: string, id: number, team: boolean): void; state(s: string, why?: string): void; toast(s: string): void; /** the server could not confirm that a jet for real money is owned */ nojet?(kind: number): void }
 
 const me_q = (s: Plane) => new THREE.Quaternion(s.q[0], s.q[1], s.q[2], s.q[3]);
 
@@ -47,7 +47,7 @@ export class Game {
   constructor(public stage: Stage, public hud: Hud, public ctl: Controls, public snd: Sound, public prefs: Prefs, private hooks: GameHooks) { this.radio = new Radio(snd, prefs); this.chatter = new Chatter(this.radio); this.chatter.name = (id) => this.name(id); this.voice = new Voice(snd, (d, to) => this.send({ t: 'v', d, to }), (d, to) => this.send({ t: 'a', d, to })); }
 
   private wakes: Wakes | null = null; /** ripples and spray under your own jet, 0..1 */ private wet: [number, number] = [0, 0]; private wetC = 0; private wrecks: Wrecks | null = null; private falls: Crashes | null = null; /** the film of your own loss: 0 falling away, 1 seen from the ground */ private film = { cut: false, cam: new THREE.Vector3(), hit: new THREE.Vector3(), done: false, at: 0, fov: 58 }; private prepT = 0; private gLoad = 0; private lagV = new THREE.Vector3(); private lag = new THREE.Vector3(); private passD = 1e9; private buzzT = 0; private booms: { t: number; p: number[]; k: number }[] = [];
-  radio!: Radio; private chatter!: Chatter; voice!: Voice; private pullW = false; private gap = 1; /** pilot being watched after a loss in a team battle, 0 = none */ spec = 0; private get jet() { const c = this.info?.players.find((p) => p.id === this.me)?.jet ?? this.prefs.jet; return jetOf(this.info?.settings.equal ? kindOf(c) : c); }
+  radio!: Radio; private chatter!: Chatter; voice!: Voice; private pullW = false; private gap = 1; /** pilot being watched after a loss in a team battle, 0 = none */ spec = 0; private get jet() { const c = this.info?.players.find((p) => p.id === this.me)?.jet ?? this.prefs.jet; return jetOf(this.info?.settings.equal ? jetCode(kindOf(c)) : c); }
   attach(l: Link) { this.detach(); this.wrecks ??= new Wrecks(this.stage.scene); this.field ??= new Field(this.stage.scene, this.radio, () => this.stage.terrain.mat.uniforms.uSil.value); this.wakes ??= new Wakes(this.stage.fx, this.stage.parts); this.falls ??= new Crashes(this.stage.scene, this.stage.parts, () => this.stage.T, this.stage.q.tex, { boom: (p, big, own) => this.impact(p, big, own) }); this.link = l; this.me = 0; this.info = null; l.onmsg = (m) => this.onmsg(m); l.onstate = (s, w) => this.hooks.state(s, w); }
   detach() { this.voice.reset(); this.quiet.clear(); this.radio.quiet(false); this.snd.under(1); this.radio.clear(); this.field?.clear(); this.link?.close(); this.link = null; this.wrecks?.clear(); this.wakes?.clear(); this.stage.water(0, null); this.stage.water(1, null); this.falls?.clear(); this.booms = []; this.cine(false); this.running = false; for (const a of this.actors.values()) this.dropActor(a); this.actors.clear(); for (const m of this.mis.values()) { this.stage.scene.remove(m.mesh); this.stage.fx.remove(m.flame); } this.mis.clear(); this.flr.clear(); this.lf = []; this.salvo = []; this.stage.glows.begin(); this.stage.glows.end(); this.stage.flash1.intensity = 0; this.hist = []; this.out = []; this.lastK = -1; this.off = 1e9; this.offs = []; this.predict = false; this.snap = null; this.feed = []; this.msg = ''; this.crash = null; this.spec = 0; this.ctl.spec = null; this.seq = 0; this.stage.planeShadow(0, null); this.stage.planeShadow(1, null); this.stage.pipe.finalM.uniforms.uHeat.value.z = 0; }
   send(m: any) { this.link?.send(m); }
@@ -80,7 +80,7 @@ export class Game {
 
   private onmsg(m: any) {
     if (m.t === 'w' && m.v !== PROTOCOL) { this.hooks.state('lost', 'OLD'); return; } if (m.t === 'w') { this.voice.me = m.id; const re = this.me === m.id && this.info; this.me = m.id; this.setInfo(m.room); if (!re) { this.seq = 0; } }
-    else if (m.t === 'r') this.setInfo(m.room); else if (m.t === 'e') for (const e of m.ev as GameEvent[]) this.event(e); else if (m.t === 's') this.onsnap(m); else if (m.t === 'v') void this.voice.message(m.id, m.d); else if (m.t === 'a') void this.voice.heard(m.id, m.d); else if (m.t === 'q') this.ping = Math.round(performance.now() - m.c); else if (m.t === 'err') this.hooks.state('lost', m.code);
+    else if (m.t === 'r') this.setInfo(m.room); else if (m.t === 'e') for (const e of m.ev as GameEvent[]) this.event(e); else if (m.t === 's') this.onsnap(m); else if (m.t === 'v') void this.voice.message(m.id, m.d); else if (m.t === 'a') void this.voice.heard(m.id, m.d); else if (m.t === 'q') this.ping = Math.round(performance.now() - m.c); else if (m.t === 'nojet') this.hooks.nojet?.(m.k); else if (m.t === 'err') this.hooks.state('lost', m.code);
   }
   /** pilots whose voice and messages this player does not want */ quiet = new Set<number>();
   hush(id: number, on: boolean) { if (on) this.quiet.add(id); else this.quiet.delete(id); this.voice.mute(on, id); }

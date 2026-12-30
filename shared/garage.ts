@@ -1,8 +1,8 @@
 // Everything a pilot can change on a jet: what it costs, and how it travels between players as two small numbers.
-import { JETS, PARTS, LEVELS, jetCode, partsOf } from './jets.js';
+import { JETS, PARTS, LEVELS, jetCode, kindOf, partsOf } from './jets.js';
 import { FLAGS } from './flags.js';
 
-export interface Paint { name: string; a: number; b: number; c: number; /** 0 soft patches, 1 digital, 2 sharp splinters, 3 plain, 4 fades to the tail */ pat: number; /** how metallic, how rough */ m: number; r: number; serial: string; cost: number }
+export interface Paint { name: string; a: number; b: number; c: number; /** 0 soft patches, 1 digital, 2 sharp splinters, 3 plain, 4 fades to the tail */ pat: number; /** how metallic, how rough */ m: number; r: number; serial: string; cost: number; /** comes with one jet, and only fits that one */ jet?: number }
 export const PAINTS: Paint[] = [
   { name: 'Thunder Grey', a: 0x8f989e, b: 0x5f6b74, c: 0xa7afb3, pat: 0, m: 0.18, r: 0.74, serial: '25-301', cost: 0 },
   { name: 'Desert Falcon', a: 0xa58d68, b: 0x6f5b40, c: 0xa9b4bb, pat: 0, m: 0.18, r: 0.74, serial: '25-114', cost: 0 },
@@ -20,6 +20,9 @@ export const PAINTS: Paint[] = [
   { name: 'Emerald', a: 0x0c8a56, b: 0x04301f, c: 0x0b4a30, pat: 4, m: 0.6, r: 0.27, serial: '25-786', cost: 700 },
   { name: 'Chrome', a: 0xe6ebef, b: 0xcfd6dc, c: 0xdfe5ea, pat: 3, m: 0.97, r: 0.13, serial: '25-100', cost: 1200 },
   { name: 'Royal Gold', a: 0xffc247, b: 0xe39a1c, c: 0xf2ad33, pat: 3, m: 0.95, r: 0.2, serial: '25-001', cost: 2000 },
+  { name: 'Night Venom', a: 0x0d0f13, b: 0x3b1690, c: 0x17131f, pat: 2, m: 0.5, r: 0.3, serial: '25-013', cost: 0, jet: 8 },
+  { name: 'Solar Flare', a: 0xf4f1e8, b: 0xff8a00, c: 0xd9a441, pat: 4, m: 0.45, r: 0.26, serial: '25-365', cost: 0, jet: 9 },
+  { name: 'Blood Iron', a: 0x74141c, b: 0x15161a, c: 0x2c2f33, pat: 2, m: 0.55, r: 0.34, serial: '25-099', cost: 0, jet: 10 },
 ];
 export const VINYLS: { name: string; cost: number; /** the colour it is shown in first */ tint: number }[] = [
   { name: 'None', cost: 0, tint: 2 }, { name: 'Racing Stripes', cost: 200, tint: 2 }, { name: 'Speed Lines', cost: 200, tint: 3 }, { name: 'Chevrons', cost: 250, tint: 4 }, { name: 'Checkers', cost: 250, tint: 1 }, { name: 'Big Stars', cost: 300, tint: 4 }, { name: 'Crescent', cost: 300, tint: 6 },
@@ -39,7 +42,7 @@ const pick = (x: number, n: number) => (x < n ? x : 0);
 export const lookOf = (c: number): Required<Look> => ({ paint: pick(c & 63, PAINTS.length), vinyl: pick((c >> 6) & 31, VINYLS.length), tint: pick((c >> 11) & 15, TINTS.length), flame: pick((c >> 15) & 7, FLAMES.length), flag: pick((c >> 18) & 511, FLAGS.length + 1) });
 /** a number from another player, made safe; undefined if it is not one */
 export const cleanLook = (x: unknown): number | undefined => { const n = Math.round(Number(x)); return x !== null && x !== undefined && n >= 0 && n < 2 ** 27 ? lookCode(lookOf(n)) : undefined; };
-export const cleanJet = (x: unknown): number | undefined => { const n = Math.round(Number(x)); return x !== null && x !== undefined && n >= 0 && n < 8 * (LEVELS + 1) ** PARTS.length && (n & 7) < JETS.length ? n : undefined; };
+export const cleanJet = (x: unknown): number | undefined => { const n = Math.round(Number(x)); return x !== null && x !== undefined && n >= 0 && jetCode(kindOf(n), partsOf(n)) === n ? n : undefined; };
 
 // ---- credits and what has been bought
 export const COST = [150, 300, 500, 800, 1200]; // to reach level 1..5 of a part
@@ -47,21 +50,26 @@ export const START = 1500, PAY = { match: 100, win: 150, kill: 40 };
 export const pay = (win: boolean, kills: number) => PAY.match + (win ? PAY.win : 0) + PAY.kill * Math.max(0, Math.min(60, kills));
 export interface Fit extends Look { lv: number[] }
 /** `earned` only grows; what is left to spend follows from what is owned */
-export interface Garage { v: 1; earned: number; paints: number[]; vinyls: number[]; flames: number[]; /** jets that were bought, and the free ones */ owned: number[]; jets: Fit[]; /** the pilot's country, on all jets */ flag: number }
-const free = (l: { cost: number }[]) => l.flatMap((x, i) => (x.cost ? [] : [i]));
-export const newGarage = (paint = 0): Garage => ({ v: 1, earned: START, paints: free(PAINTS), vinyls: free(VINYLS), flames: free(FLAMES), owned: free(JETS), jets: JETS.map((j) => ({ paint: j.id === 'j20' ? 2 : pick(paint, 4), vinyl: 0, tint: 2, flame: 0, lv: PARTS.map(() => 0) })), flag: 0 });
+export interface Garage { v: 1; earned: number; paints: number[]; vinyls: number[]; flames: number[]; /** jets that were bought for credits, and the free ones */ owned: number[]; /** jets bought for real money, as the account said last. Only shown from here: the game server asks the account service itself. */ paid: number[]; jets: Fit[]; /** the pilot's country, on all jets */ flag: number }
+type Ware = { cost: number; pay?: unknown; jet?: number };
+const sold = (x: Ware) => !x.pay && x.jet === undefined, free = (l: Ware[]) => l.flatMap((x, i) => (x.cost || !sold(x) ? [] : [i]));
+/** what this pilot can fly, and which paints and flames fit on jet `kind` */
+export const owns = (g: Garage, kind: number) => g.owned.includes(kind) || g.paid.includes(kind);
+export const paintFits = (g: Garage, kind: number, i: number) => g.paints.includes(i) || PAINTS[i]?.jet === kind;
+export const flameFits = (g: Garage, kind: number, i: number) => g.flames.includes(i) || JETS[kind].pay?.flame === i;
+export const newGarage = (paint = 0): Garage => ({ v: 1, earned: START, paints: free(PAINTS), vinyls: free(VINYLS), flames: free(FLAMES), owned: free(JETS), paid: [], jets: JETS.map((j) => ({ paint: j.pay ? j.pay.paint : j.id === 'j20' ? 2 : pick(paint, 4), vinyl: 0, tint: 2, flame: j.pay?.flame ?? 0, lv: PARTS.map(() => 0) })), flag: 0 });
 export const spent = (g: Garage) => { const sum = (own: number[], l: { cost: number }[]) => own.reduce((a, i) => a + l[i].cost, 0); return sum(g.paints, PAINTS) + sum(g.vinyls, VINYLS) + sum(g.flames, FLAMES) + sum(g.owned, JETS) + g.jets.reduce((a, j) => a + j.lv.reduce((b, n) => b + COST.slice(0, n).reduce((x, y) => x + y, 0), 0), 0); };
 export const balance = (g: Garage) => Math.max(0, g.earned - spent(g));
 /** saved data can be old, half written or edited by hand: keep what makes sense */
 export function cleanGarage(x: any, paint = 0): Garage {
-  const g = newGarage(paint); if (!x || typeof x !== 'object') return g; const own = (l: any, all: { cost: number }[]) => [...new Set([...free(all), ...(Array.isArray(l) ? l.filter((i: any) => Number.isInteger(i) && i >= 0 && i < all.length) : [])])].sort((a, b) => a - b) as number[];
-  g.earned = Math.max(START, Math.min(1e7, Math.round(Number(x.earned)) || START)); g.paints = own(x.paints, PAINTS); g.vinyls = own(x.vinyls, VINYLS); g.flames = own(x.flames, FLAMES); g.owned = own(x.owned, JETS); g.flag = Number.isInteger(x.flag) && x.flag > 0 && x.flag <= FLAGS.length ? x.flag : 0;
-  g.jets = JETS.map((_, i) => { const q = Array.isArray(x.jets) ? x.jets[i] : null, d = g.jets[i]; if (!q || typeof q !== 'object') return d; const has = (v: any, l: number[], z: number) => (l.includes(v) ? v : z); return { paint: has(q.paint, g.paints, 0), vinyl: has(q.vinyl, g.vinyls, 0), tint: Number.isInteger(q.tint) && q.tint >= 0 && q.tint < TINTS.length ? q.tint : 2, flame: has(q.flame, g.flames, 0), lv: PARTS.map((_p, k) => Math.max(0, Math.min(LEVELS, Math.round(Number(q.lv?.[k])) || 0))) }; });
+  const g = newGarage(paint); if (!x || typeof x !== 'object') return g; const own = (l: any, all: Ware[]) => [...new Set([...free(all), ...(Array.isArray(l) ? l.filter((i: any) => Number.isInteger(i) && i >= 0 && i < all.length && sold(all[i])) : [])])].sort((a, b) => a - b) as number[];
+  g.earned = Math.max(START, Math.min(1e7, Math.round(Number(x.earned)) || START)); g.paints = own(x.paints, PAINTS); g.vinyls = own(x.vinyls, VINYLS); g.flames = own(x.flames, FLAMES); g.owned = own(x.owned, JETS); g.paid = JETS.flatMap((j, i) => (j.pay && Array.isArray(x.paid) && x.paid.includes(i) ? [i] : [])); g.flag = Number.isInteger(x.flag) && x.flag > 0 && x.flag <= FLAGS.length ? x.flag : 0;
+  g.jets = JETS.map((_, i) => { const q = Array.isArray(x.jets) ? x.jets[i] : null, d = g.jets[i]; if (!q || typeof q !== 'object') return d; const has = (v: any, l: number[], z: number) => (l.includes(v) ? v : z); return { paint: Number.isInteger(q.paint) && paintFits(g, i, q.paint) ? q.paint : 0, vinyl: has(q.vinyl, g.vinyls, 0), tint: Number.isInteger(q.tint) && q.tint >= 0 && q.tint < TINTS.length ? q.tint : 2, flame: Number.isInteger(q.flame) && flameFits(g, i, q.flame) ? q.flame : 0, lv: PARTS.map((_p, k) => Math.max(0, Math.min(LEVELS, Math.round(Number(q.lv?.[k])) || 0))) }; });
   return g;
 }
 /** the same pilot on two devices: nothing bought or earned on either one is lost. How the jets look follows `a`. */
 export function mergeGarage(a: Garage, b: Garage): Garage {
-  const u = (x: number[], y: number[]) => [...new Set([...x, ...y])].sort((p, q) => p - q), g: Garage = { v: 1, earned: Math.max(a.earned, b.earned), paints: u(a.paints, b.paints), vinyls: u(a.vinyls, b.vinyls), flames: u(a.flames, b.flames), owned: u(a.owned, b.owned), jets: a.jets.map((j, i) => ({ ...j, lv: j.lv.map((n, k) => Math.max(n, b.jets[i].lv[k])) })), flag: a.flag || b.flag };
+  const u = (x: number[], y: number[]) => [...new Set([...x, ...y])].sort((p, q) => p - q), g: Garage = { v: 1, earned: Math.max(a.earned, b.earned), paints: u(a.paints, b.paints), vinyls: u(a.vinyls, b.vinyls), flames: u(a.flames, b.flames), owned: u(a.owned, b.owned), paid: a.paid, jets: a.jets.map((j, i) => ({ ...j, lv: j.lv.map((n, k) => Math.max(n, b.jets[i].lv[k])) })), flag: a.flag || b.flag };
   g.earned = Math.max(g.earned, spent(g)); return g;
 }
 /** what the room hears about jet `kind` of this garage */
