@@ -57,7 +57,7 @@
   "redirects": [
     {
       "source": "/app",
-      "destination": "https://github.com/hyderwork/paf-guardians-of-the-sky/releases/download/android-test/Guardians-of-the-Sky.apk",
+      "destination": "https://github.com/hyderwork/paf-guardians-of-the-sky/releases/download/android-test/Guardians-test.apk",
       "permanent": false
     }
   ]
