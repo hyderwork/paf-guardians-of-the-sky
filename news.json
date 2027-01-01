@@ -1,5 +1,11 @@
 [
   {
+    "v": "0.15.1",
+    "items": [
+      "The Android app now carries the full name of the game: Guardians of the Sky"
+    ]
+  },
+  {
     "v": "0.15.0",
     "items": [
       "Much lighter on budget phones: new Lite graphics, switched on where they are needed",

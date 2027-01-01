@@ -24,18 +24,18 @@ jobs:
         run: cd android && ./gradlew --no-daemon bundleRelease
       - name: Collect
         run: |
-          mkdir -p out && cp android/app/build/outputs/apk/debug/*.apk out/Guardians-test.apk
+          mkdir -p out && cp android/app/build/outputs/apk/debug/*.apk out/Guardians-of-the-Sky.apk
           cp android/app/build/outputs/bundle/release/*.aab out/Guardians-store-unsigned.aab
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | tail -1)/aapt2 dump badging out/Guardians-test.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission|application-label:|gl-es" ; ls -la out
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | tail -1)/aapt2 dump badging out/Guardians-of-the-Sky.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission|application-label:|gl-es" ; ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: android, path: out }
-      - name: Offer the test version for download
+      - name: Offer the app for download
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           V=$(node -p "require('./package.json').version")
-          gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --title "Android test version" --notes "For testing before the Play Store."
-          gh release edit android-test --prerelease --title "Android test version $V" --notes "Guardians of the Sky $V for Android 8 or later. This is a test build for friends, not the Play Store version. Android asks you to allow installs from your browser the first time."
-          gh release upload android-test out/Guardians-test.apk --clobber
+          gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --title "Guardians of the Sky for Android" --notes "For Android 8 or later."
+          gh release edit android-test --prerelease --title "Guardians of the Sky $V for Android" --notes "Guardians of the Sky $V for Android 8 or later. It is not on Google Play yet. Android asks you to allow installs from your browser the first time."
+          gh release upload android-test out/Guardians-of-the-Sky.apk --clobber
       - name: Keep the unsigned store file on a branch of its own
         run: |
           mkdir -p /tmp/shots && cp out/*.png out/*.aab /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
