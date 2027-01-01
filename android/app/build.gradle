@@ -28,7 +28,8 @@ android {
         // the store version leaves here unsigned; the owner's upload key is never on GitHub
     }
     buildTypes {
-        debug { applicationIdSuffix '.test'; signingConfig signingConfigs.debug; resValue 'string', 'app_name', 'Guardians Test' }
+        // the id keeps its old ending: with another one, phones would install a second app and leave the player's credits in the first
+        debug { applicationIdSuffix '.test'; signingConfig signingConfigs.debug; resValue 'string', 'app_name', 'Guardians of the Sky' }
         release {
             minifyEnabled true
             resValue 'string', 'app_name', 'Guardians of the Sky'

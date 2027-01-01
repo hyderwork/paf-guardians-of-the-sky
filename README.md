@@ -6,7 +6,7 @@ The official repository of Guardians of the Sky, a fighter-jet dogfight game tha
 
 Friends join with a room code from any network or country. Matches run on a small game server.
 
-**Android app (test version):** [Download the APK](https://www.guardianofsky.online/app). Android 8 or later, about 24 MB. Your phone asks once whether your browser may install apps.
+**Android app:** [Download the APK](https://www.guardianofsky.online/app). Android 8 or later, about 24 MB. Your phone asks once whether your browser may install apps.
 
 ![Dogfight](docs/dogfight.jpg)
 
