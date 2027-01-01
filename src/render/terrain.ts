@@ -39,7 +39,9 @@ export class TerrainView {
         ${COMMON} attribute vec4 aN; attribute vec2 aM; uniform vec3 uCam; uniform vec2 uCamW; uniform sampler2D uNrm, uDet; varying vec3 vWR; varying vec2 vXZ; varying float vRaw;
         void main(){ vec2 g=position.xz; vec2 p=aN.xy+g*aN.z; float h=max(hRaw(uCamW+p),uWater); float d=length(vec3(p.x,h-uCam.y,p.y)); float m=clamp((d-aM.x)/(aM.y-aM.x),0.,1.);
           vec2 f=fract(g*GRID*.5)*2./GRID; g-=f*m; p=aN.xy+g*aN.z; vec2 w=uCamW+p; float raw=hRaw(w); vec4 n=textureLod(uNrm,w/uSize+.5,0.); float sl=1.-sqrt(max(0.,1.-dot(n.xy*2.-1.,n.xy*2.-1.)));
+          #ifndef TINY
           float near=1.-smoothstep(900.,2600.,d); raw+=near*(textureLod(uDet,w/210.,1.).r-.42)*22.*smoothstep(.12,.45,sl)*step(uWater+3.,raw);
+          #endif
           h=max(raw,uWater); vRaw=raw; vXZ=w; vWR=vec3(p.x,h-uCam.y,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vWR+cameraPosition,1.); }`,
       fragmentShader: `${COMMON}\n${SKY_GLSL}\n${GROUND_FS}`,
     });
@@ -53,8 +55,9 @@ export class TerrainView {
   }
   dispose() { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); this.shadowMat.dispose(); this.hTex.dispose(); this.flow.dispose(); this.nrmRt.dispose(); this.shadowRt.dispose(); }
   bakeShadow() { this.shadowMat.uniforms.uL.value.copy(A.uSun.value); this.blit.draw(this.shadowMat, this.shadowRt); }
+  /** TINY: for the weakest phones, on top of LITE: no small bumps, roads or cloud shadows. */
   /** LITE: the ground shader for phones and small graphics chips, about half the work for nearly the same picture */
-  static defs(q: TerrainQ, n: number, T: Terrain) { const lite = q.clouds < 40; return { OCT: q.oct, GRID: n.toFixed(1), BIOME: MAPS[T.map].biome, ROADS: lite ? '7000.' : '16000.', ...(lite ? { LITE: 1 } : {}) }; }
+  static defs(q: TerrainQ, n: number, T: Terrain) { const lite = q.clouds < 40; return { OCT: q.oct, GRID: n.toFixed(1), BIOME: MAPS[T.map].biome, ROADS: lite ? '7000.' : '16000.', ...(lite ? { LITE: 1 } : {}), ...(q.clouds ? {} : { TINY: 1 }) }; }
   private near: Float32Array = new Float32Array(1400 * 6); private ord: number[] = [];
   update(cam: THREE.PerspectiveCamera) {
     const c = cam.position, S = this.T.size, R = this.LEAF * 32, far = A.uFar.value; this.mat.uniforms.uCamW.value.set(c.x - S * Math.round(c.x / S), c.z - S * Math.round(c.z / S)); A.uCam.value.copy(c);
@@ -85,7 +88,13 @@ varying vec3 vWR; varying vec2 vXZ; varying float vRaw;
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float sbox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 float aa(float d, float w){ return 1.-smoothstep(-w,w,d); }
-float cloudShade(vec3 wp){ float t=(uCloud.x+300.-wp.y)/max(uSun.y,.12); if(t<0.) return 1.; vec2 p=wp.xz+uSun.xz*t+uWind; if(uCloud.z<.02) return 1.; float c=texture2D(uWeather,p/26000.).r*.75+texture2D(uWeather,p/7100.).r*.25; return 1.-.78*smoothstep(1.-uCloud.z-.04,1.-uCloud.z+.14,c); }
+float cloudShade(vec3 wp){
+  #ifdef TINY
+  return 1.;
+  #else
+   float t=(uCloud.x+300.-wp.y)/max(uSun.y,.12); if(t<0.) return 1.; vec2 p=wp.xz+uSun.xz*t+uWind; if(uCloud.z<.02) return 1.; float c=texture2D(uWeather,p/26000.).r*.75+texture2D(uWeather,p/7100.).r*.25; return 1.-.78*smoothstep(1.-uCloud.z-.04,1.-uCloud.z+.14,c);
+  #endif
+}
 void main(){
   float dist=length(vWR); vec3 V=-vWR/dist; vec2 uv=vXZ/uSize+.5; vec4 nm=texture2D(uNrm,uv); vec2 nxz=nm.xy*2.-1.; vec3 N=vec3(nxz.x,sqrt(max(.02,1.-dot(nxz,nxz))),nxz.y); float slope=1.-N.y, h=vRaw;
   /* far tiles are coarse: read the true height near water so rivers stay whole */ if(h<uWater+90.&&dist>900.) h=hRaw(vXZ); float ao=nm.z, flow=nm.w; vec3 wp=vec3(vXZ.x,h,vXZ.y);
@@ -97,8 +106,13 @@ void main(){
   // phones and small graphics chips: the side projections are read only where the ground is steep enough to show them
   float cl=1.-w3.y; bool steep=cl>.07; float rk=d2.r; vec4 nT=texture2D(uDetN,vXZ/263.+d3.ba*.05); vec3 rn=vec3(nT.r*2.-1.,0.,nT.g*2.-1.)*w3.y; vec2 gn=vec2(0.);
   float k2=1.-smoothstep(9000.,26000.,dist); { vec2 c=texture2D(uDetN,vXZ/1510.).rg*2.-1.; rn+=k2*1.15*w3.y*vec3(c.x,0.,c.y); }
+  #ifdef TINY
+  // one side projection, the one that faces the slope
+  if(steep){ bool sx=w3.x>w3.z; vec2 s=sx?wp.zy:wp.xy; rk=mix(d2.r,texture2D(uDet,s/310.).r,cl); if(k2>0.){ vec2 p=texture2D(uDetN,s/1270.+.3).rg*2.-1.; rn+=k2*1.35*cl*(sx?vec3(0.,p.y,p.x):vec3(p.x,p.y,0.)); } }
+  #else
   if(steep){ vec4 a=texture2D(uDet,wp.zy/310.), b=texture2D(uDet,wp.xy/310.); rk=dot(w3,vec3(a.r,d2.r,b.r)); if(k2>0.){ vec2 p=texture2D(uDetN,wp.zy/1270.+.3).rg*2.-1., q=texture2D(uDetN,wp.xy/1270.+.6).rg*2.-1.; rn+=k2*1.35*(w3.x*vec3(0.,p.y,p.x)+w3.z*vec3(q.x,q.y,0.)); rk=clamp(rk+k2*.1*dot(w3.xz,vec2(p.x+p.y,q.x+q.y)),0.,1.); }
     if(dist<4200.){ float k=1.-smoothstep(1800.,4200.,dist); vec2 p=texture2D(uDetN,wp.zy/120.).rg*2.-1., q=texture2D(uDetN,wp.xy/120.).rg*2.-1.; rn+=k*1.3*(w3.x*vec3(0.,p.y,p.x)+w3.z*vec3(q.x,q.y,0.)); } }
+  #endif
   #else
   vec4 sx=texture2D(uDet,wp.zy/310.), sz=texture2D(uDet,wp.xy/310.); float rk=dot(w3,vec3(sx.r,d2.r,sz.r));
   vec2 nx=texture2D(uDetN,wp.zy/310.).rg*2.-1., nz=texture2D(uDetN,wp.xy/310.).rg*2.-1., ny=texture2D(uDetN,vXZ/263.+d3.ba*.05).rg*2.-1.;
@@ -153,7 +167,10 @@ void main(){
    
     float near=1.-smoothstep(500.,1500.,dist); if(near>0.) fcol*=1.-near*.22*smoothstep(.3,-.3,sin((r2>.5?f.x*w0:f.y*w1)*2.4));
     vec2 e=min(f,1.-f)*vec2(w0,w1); float ed=min(e.x,e.y), fw=max(1.,dist*.0011), edge=1.-smoothstep(1.6,3.2+fw,ed); float tree=edge>.01?edge*smoothstep(.45,.62,texture2D(uDet,vXZ/61.).g+(r1-.5)*.35):0.; fcol=mix(fcol,vec3(.09,.082,.055),edge*.45); fcol=mix(fcol,vec3(.016,.026,.011),tree*.9); alb=mix(alb,fcol,fld*.9); }
-  /* a few roads that wander along the valley floor */ if(valley>.05&&dist<ROADS){ float nn=textureLod(uDet,vXZ/9300.,5.).a; float gr=length(vec2(dFdx(nn),dFdy(nn)))+1e-6, px=length(fwidth(vXZ))*.7, wd=max(5.,px); float md=abs(nn-.5)/gr*px; float tr=(1.-smoothstep(wd*.6,wd*1.3,md))*min(1.,7./wd+.25); alb=mix(alb,vec3(.23,.21,.17),tr*valley*(1.-smoothstep(.02,.07,slope))*.8*(1.-smoothstep(ROADS*.5,ROADS,dist))); }
+  /* a few roads that wander along the valley floor */
+  #ifndef TINY
+  if(valley>.05&&dist<ROADS){ float nn=textureLod(uDet,vXZ/9300.,5.).a; float gr=length(vec2(dFdx(nn),dFdy(nn)))+1e-6, px=length(fwidth(vXZ))*.7, wd=max(5.,px); float md=abs(nn-.5)/gr*px; float tr=(1.-smoothstep(wd*.6,wd*1.3,md))*min(1.,7./wd+.25); alb=mix(alb,vec3(.23,.21,.17),tr*valley*(1.-smoothstep(.02,.07,slope))*.8*(1.-smoothstep(ROADS*.5,ROADS,dist))); }
+  #endif
   float shore=1.-smoothstep(uWater+1.,uWater+9.,h); 
   #if BIOME==2
     alb=mix(alb,vec3(.55,.47,.34)*(.8+.35*d1.g),1.-smoothstep(uWater+2.,uWater+14.,h+d2.b*6.)); shore*=.0;

@@ -27,7 +27,7 @@ It is not made by, endorsed by, or connected to any air force. Performance, weap
 - Play online with strangers: 3 v 3 that starts at once, or 1 v 1 with the next real pilot. Or with friends by link, up to 4 v 4.
 - Voice and message chat with your own team or with everybody.
 - The flag of your country on your jet, 249 to choose from.
-- Instant arcade controls for mouse, keys, touch, tilt and gamepad, a roll-and-pull scheme, and a full simulator scheme. Full screen. Five graphics presets.
+- Instant arcade controls for mouse, keys, touch, tilt and gamepad, a roll-and-pull scheme, and a full simulator scheme. Full screen. Six graphics presets.
 
 ![On a phone](docs/phone.jpg)
 
