@@ -36,6 +36,7 @@ jobs:
           gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --title "Guardians of the Sky for Android" --notes "For Android 8 or later."
           gh release edit android-test --prerelease --title "Guardians of the Sky $V for Android" --notes "Guardians of the Sky $V for Android 8 or later. It is not on Google Play yet. Android asks you to allow installs from your browser the first time."
           gh release upload android-test out/Guardians-of-the-Sky.apk --clobber
+          gh release delete-asset android-test Guardians-test.apk --yes 2>/dev/null || true # the old name
       - name: Keep the unsigned store file on a branch of its own
         run: |
           mkdir -p /tmp/shots && cp out/*.png out/*.aab /tmp/shots/ 2>/dev/null || true; cd /tmp/shots && ls -la
