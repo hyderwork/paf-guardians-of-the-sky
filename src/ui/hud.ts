@@ -12,9 +12,9 @@ const GR = 'rgba(120,255,176,', AM = 'rgba(255,205,86,', RE = 'rgba(255,82,66,',
 
 /** Conformal head-up symbology on a 2D overlay. Everything is drawn from the live game state. */
 export class Hud {
-  private g: CanvasRenderingContext2D; w = 0; h = 0; k = 1; bright = 1; visible = true; private v = new THREE.Vector3(); private m = new THREE.Matrix4();
+  private g: CanvasRenderingContext2D; w = 0; h = 0; k = 1; bright = 1; visible = true; /** see Quality.hud */ res = 2; private v = new THREE.Vector3(); private m = new THREE.Matrix4();
   constructor(private c: HTMLCanvasElement) { this.g = c.getContext('2d')!; }
-  resize(scale: number) { const d = Math.min(devicePixelRatio || 1, 2); this.w = innerWidth; this.h = innerHeight; this.c.width = this.w * d; this.c.height = this.h * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.k = Math.max(0.62, Math.min(1.25, Math.min(this.h / 760, this.w / 1150))) * scale; }
+  resize(scale: number) { const d = Math.min(devicePixelRatio || 1, this.res); this.w = innerWidth; this.h = innerHeight; this.c.width = this.w * d; this.c.height = this.h * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.k = Math.max(0.62, Math.min(1.25, Math.min(this.h / 760, this.w / 1150))) * scale; }
   clear() { this.g.clearRect(0, 0, this.w, this.h); }
   private proj(p: THREE.Vector3, cam: THREE.PerspectiveCamera): [number, number, boolean] { this.v.copy(p).applyMatrix4(cam.matrixWorldInverse); const b = this.v.z < -0.1; const z = this.v.z; this.v.applyMatrix4(cam.projectionMatrix); if (!b) { this.v.x *= z > 0 ? 1 : 1; } return [(this.v.x * 0.5 + 0.5) * this.w, (-this.v.y * 0.5 + 0.5) * this.h, b]; }
   private T(s: string, x: number, y: number, c: string, z = 14, al: CanvasTextAlign = 'left', w = 600) { const g = this.g, k0 = this.k; g.font = `${w} ${z * this.k}px "Saira Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif`; g.textAlign = al; g.textBaseline = 'middle'; const ss = g.strokeStyle, lw = g.lineWidth; g.lineJoin = 'round'; g.lineWidth = Math.max(2, z * k0 * 0.2); g.strokeStyle = 'rgba(0,14,9,.5)'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); g.strokeStyle = ss; g.lineWidth = lw; }

@@ -12,13 +12,16 @@ import { Port } from './places';
 import { MAPS } from '../../shared/maps';
 import { Glows } from './fx';
 
-export interface Quality { scale: number; dpr: number; msaa: number; fxaa: boolean; clouds: number; cloudScale: number; grid: number; range: number; oct: number; shadow: number; bloom: boolean; far: number; trees: number; treeR: number; tex: number; particles: number; blur?: boolean }
+export interface Quality { scale: number; dpr: number; msaa: number; fxaa: boolean; clouds: number; cloudScale: number; grid: number; range: number; oct: number; shadow: number; bloom: boolean; far: number; trees: number; treeR: number; tex: number; particles: number; /** sharpest the drawn instruments get, in pixels per CSS pixel */ hud: number; /** fewest picture lines the automatic detail may go down to */ floor?: number; blur?: boolean }
 export const PRESETS: Record<string, Quality> = {
-  low: { scale: 0.52, dpr: 1.75, msaa: 0, fxaa: true, clouds: 16, cloudScale: 0.34, grid: 16, range: 2, oct: 1, shadow: 512, bloom: true, far: 32000, trees: 12, treeR: 1000, tex: 1024, particles: 0.4 },
-  medium: { scale: 0.68, dpr: 1.75, msaa: 0, fxaa: true, clouds: 28, cloudScale: 0.36, grid: 28, range: 2.3, oct: 2, shadow: 1024, bloom: true, far: 42000, trees: 70, treeR: 1600, tex: 2048, particles: 0.7 },
-  high: { scale: 1, dpr: 1.25, msaa: 4, fxaa: false, clouds: 44, cloudScale: 0.5, grid: 36, range: 2.6, oct: 2, shadow: 2048, bloom: true, far: 50000, trees: 130, treeR: 2300, tex: 2048, particles: 1 },
-  ultra: { scale: 1, dpr: 1.75, msaa: 4, fxaa: false, clouds: 64, cloudScale: 0.5, grid: 48, range: 3, oct: 2, shadow: 2048, bloom: true, far: 60000, trees: 190, treeR: 3000, tex: 4096, particles: 1.2 },
-  cinematic: { scale: 1, dpr: 2, msaa: 4, fxaa: true, clouds: 96, cloudScale: 0.75, grid: 64, range: 3.4, oct: 2, shadow: 4096, bloom: true, far: 70000, trees: 240, treeR: 3500, tex: 4096, particles: 1.5 },
+  /* for the weakest phones: no volumetric clouds, glow, blur, shadow map or trees, and the plain ground shader (TINY) */
+  lite: { scale: 0.8, dpr: 1, msaa: 0, fxaa: true, clouds: 0, cloudScale: 0.34, grid: 12, range: 2, oct: 1, shadow: 0, bloom: false, far: 26000, trees: 0, treeR: 0, tex: 512, particles: 0.25, hud: 1, floor: 216 },
+  /* same picture lines as before (328 on a phone 360 high), but stretched to a smaller canvas */
+  low: { scale: 0.73, dpr: 1.25, msaa: 0, fxaa: true, clouds: 16, cloudScale: 0.34, grid: 16, range: 2, oct: 1, shadow: 512, bloom: true, far: 32000, trees: 12, treeR: 1000, tex: 1024, particles: 0.4, hud: 1.25 },
+  medium: { scale: 0.68, dpr: 1.75, msaa: 0, fxaa: true, clouds: 28, cloudScale: 0.36, grid: 28, range: 2.3, oct: 2, shadow: 1024, bloom: true, far: 42000, trees: 70, treeR: 1600, tex: 2048, particles: 0.7, hud: 1.5 },
+  high: { scale: 1, dpr: 1.25, msaa: 4, fxaa: false, clouds: 44, cloudScale: 0.5, grid: 36, range: 2.6, oct: 2, shadow: 2048, bloom: true, far: 50000, trees: 130, treeR: 2300, tex: 2048, particles: 1, hud: 2 },
+  ultra: { scale: 1, dpr: 1.75, msaa: 4, fxaa: false, clouds: 64, cloudScale: 0.5, grid: 48, range: 3, oct: 2, shadow: 2048, bloom: true, far: 60000, trees: 190, treeR: 3000, tex: 4096, particles: 1.2, hud: 2 },
+  cinematic: { scale: 1, dpr: 2, msaa: 4, fxaa: true, clouds: 96, cloudScale: 0.75, grid: 64, range: 3.4, oct: 2, shadow: 4096, bloom: true, far: 70000, trees: 240, treeR: 3500, tex: 4096, particles: 1.5, hud: 2 },
 };
 const WX = { clear: { cov: 0.3, lo: 4900, hi: 6300, haze: 0.55, gloom: 0, dens: 1 }, scattered: { cov: 0.56, lo: 4500, hi: 6500, haze: 0.8, gloom: 0.05, dens: 1 }, overcast: { cov: 0.74, lo: 4300, hi: 6300, haze: 2, gloom: 0.45, dens: 0.9 }, storm: { cov: 0.88, lo: 3900, hi: 7200, haze: 2.3, gloom: 0.95, dens: 1.25 } };
 
@@ -50,7 +53,10 @@ export class Stage {
     this.q = q; A.uFar.value = q.far; this.terrain.setQuality(q); this.sky.light.castShadow = q.shadow > 512; this.nearL.castShadow = q.shadow > 0; const sz = Math.max(256, q.shadow); this.sky.light.shadow.mapSize.set(sz, sz); this.sky.light.shadow.map?.dispose(); this.sky.light.shadow.map = null as any; this.nearL.shadow.mapSize.set(sz, sz); this.nearL.shadow.map?.dispose(); this.nearL.shadow.map = null as any;
     this.props(); this.resize();
   }
-  resize(w = innerWidth, h = innerHeight) { const d = Math.min(this.q.dpr, devicePixelRatio || 1); this.r.setPixelRatio(d); this.r.setSize(w, h, false); const pq: PipeQ = { msaa: this.q.msaa, cloudScale: this.q.cloudScale, cloudSteps: this.q.clouds, bloom: this.q.bloom, fxaa: this.q.fxaa || this.q.scale !== 1, scale: Math.max(this.q.scale, Math.min(1, 288 / (h * d))), bdiv: this.q.oct > 1 ? 1 : 2, blur: this.q.blur === false ? 0 : this.q.oct > 1 ? (this.q.clouds > 40 ? 8 : 5) : 3 }; this.pipe.setup(Math.round(w * d), Math.round(h * d), pq); this.cam.aspect = w / h; if (this.inside) { this.inside.cam.aspect = w / h; } }
+  private share(q: Quality, h: number) { return Math.max(q.scale, Math.min(1, (q.floor ?? 288) / (h * Math.min(q.dpr, devicePixelRatio || 1)))); }
+  /** picture lines these settings really give: below the floor a smaller scale changes nothing */
+  lines(q: Quality, h = innerHeight) { return Math.round(h * Math.min(q.dpr, devicePixelRatio || 1) * this.share(q, h)); }
+  resize(w = innerWidth, h = innerHeight) { const d = Math.min(this.q.dpr, devicePixelRatio || 1); this.r.setPixelRatio(d); this.r.setSize(w, h, false); const pq: PipeQ = { msaa: this.q.msaa, cloudScale: this.q.cloudScale, cloudSteps: this.q.clouds || 16, bloom: this.q.bloom, fxaa: this.q.fxaa || this.q.scale !== 1, scale: this.share(this.q, h), bdiv: this.q.oct > 1 ? 1 : 2, blur: this.q.blur === false || !this.q.clouds ? 0 : this.q.oct > 1 ? (this.q.clouds > 40 ? 8 : 5) : 3 }; this.pipe.setup(Math.round(w * d), Math.round(h * d), pq); this.cam.aspect = w / h; if (this.inside) { this.inside.cam.aspect = w / h; } }
   env(s: Pick<Settings, 'time' | 'weather'>) {
     this.last = s; const w = WX[s.weather], M = MAPS[this.T.map]; A.uCloud.value.set(w.lo + M.clouds, w.hi + M.clouds, w.cov + (s.weather === 'storm' ? 0 : M.cover), 0); this.storm = s.weather === 'storm' ? 1 : 0; this.pipe.cloudM.uniforms.uDens.value = w.dens; this.sky.set(s.time, w.haze * M.haze, w.gloom); this.terrain.bakeShadow(); this.terrain.mat.uniforms.uRain.value = this.storm; this.scene.environment = this.near.environment = this.sky.env; this.nearL.color.copy(this.sky.light.color); this.nearL.intensity = this.sky.light.intensity; if (this.inside) this.inside.scene.environment = this.sky.env; const dark = 1 - THREE.MathUtils.smoothstep(this.sky.sunEl, 0.03, 0.3); this.base.setNight(Math.max(dark, w.gloom * 0.5)); this.pipe.cut();
     document.body.classList.toggle('night', A.uNight.value > 0.5); // brighter buttons on a dark picture

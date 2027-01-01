@@ -1,5 +1,12 @@
 [
   {
+    "v": "0.15.0",
+    "items": [
+      "Much lighter on budget phones: new Lite graphics, switched on where they are needed",
+      "Automatic graphics no longer get stuck on settings that are too heavy"
+    ]
+  },
+  {
     "v": "0.14.0",
     "items": [
       "Missile behind you? The screen flashes a red WARNING at the moment to save yourself",

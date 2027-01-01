@@ -5,10 +5,10 @@ import { FLAMES } from '../../shared/garage';
 const CAP = 5000;
 /** kind: 0 smoke, 1 fire, 2 spark, 3 vapour, 4 flash, 5 dust, 6 rocket exhaust, 7 oily black smoke, 8 water spray (8.0 in the shade .. 8.9 in full sun) */
 export class Particles {
-  mesh: THREE.Mesh; private g: THREE.InstancedBufferGeometry; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private c: THREE.InstancedBufferAttribute; private i = 0; private lo = CAP; private hi = 0; private o = new THREE.Vector3();
+  mesh: THREE.Mesh; private g: THREE.InstancedBufferGeometry; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private c: THREE.InstancedBufferAttribute; private i = 0; private lo = CAP; private hi = 0; /** slots in use, and when the last particle is gone */ private top = 0; private end = 0; private o = new THREE.Vector3();
   constructor() {
     const g = (this.g = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-    const mk = () => { const x = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); x.setUsage(THREE.DynamicDrawUsage); return x; }; this.a = mk(); this.b = mk(); this.c = mk(); for (let i = 0; i < CAP; i++) this.b.setW(i, -1e6); g.setAttribute('iA', this.a); g.setAttribute('iB', this.b); g.setAttribute('iC', this.c); g.instanceCount = CAP;
+    const mk = () => { const x = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); x.setUsage(THREE.DynamicDrawUsage); return x; }; this.a = mk(); this.b = mk(); this.c = mk(); for (let i = 0; i < CAP; i++) this.b.setW(i, -1e6); g.setAttribute('iA', this.a); g.setAttribute('iB', this.b); g.setAttribute('iC', this.c); g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
       uniforms: { ...A, uO: { value: this.o }, uPT: { value: 0 }, uWY: { value: -1e5 } }, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 iA,iB,iC; uniform vec3 uO; uniform float uPT; varying vec2 vQ; varying float vL,vK,vS; varying vec3 vWR;
@@ -33,9 +33,9 @@ export class Particles {
   t = 0; /** level of the water, where spray sinks in softly */
   sea(y: number) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uWY.value = y; }
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number) {
-    const i = this.i; this.i = (i + 1) % CAP; const o = this.o; void o; this.a.setXYZW(i, x, y, z, Math.random()); this.b.setXYZW(i, vx, vy, vz, this.t); this.c.setXYZW(i, life, s0, s1, kind); this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i + 1);
+    if (this.t > this.end) this.i = this.top = 0; /* the sky is clean: begin again at the front, so that few slots are drawn */ const i = this.i; this.i = (i + 1) % CAP; this.top = Math.max(this.top, i + 1); this.end = Math.max(this.end, this.t + life); const o = this.o; void o; this.a.setXYZW(i, x, y, z, Math.random()); this.b.setXYZW(i, vx, vy, vz, this.t); this.c.setXYZW(i, life, s0, s1, kind); this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i + 1);
   }
-  update(t: number) { this.t = t; (this.mesh.material as THREE.ShaderMaterial).uniforms.uPT.value = t; if (this.hi > this.lo) { for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(this.lo * 4, (this.hi - this.lo) * 4); a.needsUpdate = true; } this.lo = CAP; this.hi = 0; } }
+  update(t: number) { this.t = t; (this.mesh.material as THREE.ShaderMaterial).uniforms.uPT.value = t; this.g.instanceCount = t > this.end ? 0 : this.top; if (this.hi > this.lo) { for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(this.lo * 4, (this.hi - this.lo) * 4); a.needsUpdate = true; } this.lo = CAP; this.hi = 0; } }
   burst(p: number[], v: number[], big: number) {
     const R = () => Math.random() * 2 - 1; this.add(4, p[0], p[1], p[2], v[0], v[1], v[2], 0.22, 26 * big, 40 * big);
     for (let i = 0; i < 9 * big; i++) this.add(1, p[0] + R() * 1.5, p[1] + R() * 1.5, p[2] + R() * 1.5, v[0] + R() * 9 * big, v[1] + R() * 9 * big, v[2] + R() * 9 * big, 0.5 + Math.random() * 0.5, 3.4 * big, 10 * big); for (let i = 0; i < 22 * big; i++) this.add(1, p[0] + R() * 3, p[1] + R() * 3, p[2] + R() * 3, v[0] + R() * 34 * big, v[1] + R() * 30 * big, v[2] + R() * 34 * big, 0.7 + Math.random() * 0.9, 2.2 * big, 7 * big);

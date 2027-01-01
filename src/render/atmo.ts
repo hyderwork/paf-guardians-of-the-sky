@@ -94,7 +94,7 @@ export class Sky {
         if(d.y>.02){ vec2 p=d.xz/(d.y+.06)*.05+uWind*2e-6; float ci=texture2D(uWeather,p*vec2(.6,1.7)).g*.6+texture2D(uWeather,p*vec2(2.3,5.1)).b*.4; ci=smoothstep(.52,.95,ci)*uCirrus*smoothstep(.02,.22,d.y); vec3 cc=uSunCol*(.045+.16*pow(max(m,0.),10.))+uAmbUp*.22; c=mix(c,cc,ci*.62); }
         gl_FragColor=vec4(min(c,vec3(9000.)),1.); }`,
     });
-    this.mesh = new THREE.Mesh(blit.mesh.geometry, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -10;
+    this.mesh = new THREE.Mesh(blit.mesh.geometry, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; /* after the ground: only the sky that can be seen is worked out */
     this.pm = new THREE.PMREMGenerator(r); this.light.castShadow = true; const sc = this.light.shadow.camera; sc.left = sc.bottom = -11; sc.right = sc.top = 11; sc.near = 1; sc.far = 80; this.light.shadow.mapSize.set(1024, 1024); this.light.shadow.bias = -0.0006; this.light.shadow.normalBias = 0.03;
   }
   /** hour 0..24, haze about 0.6 (clear) to 5 (storm) */
@@ -116,6 +116,6 @@ export class Sky {
     const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { ...A }, vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `${SKY_GLSL} varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 g=uAmbDn/PI*1.4; vec3 c = mix(g, skyLut(normalize(vec3(d.x,max(d.y,.01),d.z))), smoothstep(-.06,.03,d.y)); c += uSunCol*pow(max(dot(d,uSun),0.),90.)*.9; gl_FragColor=vec4(c,1.); }` });
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), m); s.add(mesh); const old = this.envRt; this.envRt = this.pm.fromScene(s, 0, 0.1, 100); this.env = this.envRt.texture; old?.dispose(); m.dispose(); mesh.geometry.dispose();
   }
-  private draw(alt: number) { this.mat.uniforms.uAlt.value = alt; this.blit.draw(this.mat, this.rt); }
-  update(cam: THREE.PerspectiveCamera) { if (this.frame++ % 6 === 0) this.draw(cam.position.y); const u = (this.mesh.material as THREE.ShaderMaterial).uniforms, m = new THREE.Matrix4().copy(cam.matrixWorld); m.setPosition(0, 0, 0); u.uIPV.value.copy(m).multiply(cam.projectionMatrixInverse); }
+  private alt = -1e9; private draw(alt: number) { this.alt = alt; this.mat.uniforms.uAlt.value = alt; this.blit.draw(this.mat, this.rt); }
+  update(cam: THREE.PerspectiveCamera) { if (this.frame++ % 6 === 0 && Math.abs(cam.position.y - this.alt) > 20) this.draw(cam.position.y); const u = (this.mesh.material as THREE.ShaderMaterial).uniforms, m = new THREE.Matrix4().copy(cam.matrixWorld); m.setPosition(0, 0, 0); u.uIPV.value.copy(m).multiply(cam.projectionMatrixInverse); }
 }
